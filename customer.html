@@ -234,7 +234,16 @@ input:focus { border-color: var(--accent); background: #fff; }
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 <script>
-const FIREBASE_CONFIG = { apiKey: "", authDomain: "", databaseURL: "https://YOUR-PROJECT-default-rtdb.asia-southeast1.firebasedatabase.app", projectId: "" };
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyAGZqCB8XebhLVB4tFA53H1iFsRmkgbpNg",
+  authDomain: "token-system-pro-f02bd.firebaseapp.com",
+  databaseURL: "https://token-system-pro-f02bd-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "token-system-pro-f02bd",
+  storageBucket: "token-system-pro-f02bd.firebasestorage.app",
+  messagingSenderId: "111566621019",
+  appId: "1:111566621019:web:df8a37a698734daf71327e",
+  measurementId: "G-VDHRL17313"
+};
 const SHOP_ID = new URLSearchParams(location.search).get('shop') || 'demo_shop';
 const TODAY = new Date().toISOString().slice(0, 10);
 const $ = id => document.getElementById(id);
