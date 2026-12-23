@@ -1,0 +1,558 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Live Token & Order</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #f8fafc; --surface: #ffffff; --surface-2: #f1f5f9; --text: #0f172a; --muted: #64748b;
+  --line: #e2e8f0; --accent: #ff6b00; --accent-2: #e11d48; --accent-soft: #fff7ed;
+  --ok: #10b981; --warn: #f59e0b; --danger: #ef4444; --radius: 20px;
+  --shadow: 0 10px 30px rgba(15, 23, 42, 0.08);
+}
+[data-mode="clinic"] { --accent: #2563eb; --accent-2: #0d9488; --accent-soft: #eff6ff; }
+[data-mode="salon"] { --accent: #7c3aed; --accent-2: #db2777; --accent-soft: #f5f3ff; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+body { margin: 0; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; background: var(--bg); color: var(--text); padding-bottom: 110px; }
+.container { max-width: 520px; margin: 0 auto; padding: 14px; }
+.hidden { display: none !important; }
+
+.hero {
+  background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #fff;
+  padding: 20px; border-radius: 24px; box-shadow: 0 12px 28px color-mix(in srgb, var(--accent) 32%, transparent);
+  position: relative; overflow: hidden; min-height: 140px; display: flex; flex-direction: column; justify-content: flex-end;
+}
+.hero.has-banner { min-height: 195px; }
+#heroBanner { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 0; }
+.hero.has-banner::after { content: ''; position: absolute; inset: 0; z-index: 1; background: linear-gradient(180deg, rgba(15,23,42,0.18) 0%, rgba(15,23,42,0.52) 55%, rgba(15,23,42,0.86) 100%); }
+.hero-inner { position: relative; z-index: 2; }
+.hero-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.badge { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; background: rgba(255,255,255,0.24); backdrop-filter: blur(8px); padding: 4px 10px; border-radius: 999px; }
+.live-pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: #4ade80; animation: pulse 1.4s infinite; }
+@keyframes pulse { 0%,100%{transform:scale(1);opacity:1} 50%{transform:scale(1.4);opacity:.7} }
+.hero h1 { margin: 0; font-size: 25px; font-weight: 800; }
+.hero p { margin: 4px 0 0; font-size: 13px; opacity: 0.94; }
+
+.now-bar { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+.stat-card { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 12px 14px; box-shadow: var(--shadow); text-align: center; }
+.stat-card small { display: block; font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; }
+.stat-card strong { font-size: 28px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--accent); }
+
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin-top: 14px; box-shadow: var(--shadow); }
+.card h2 { margin: 0 0 12px; font-size: 16px; font-weight: 800; display: flex; justify-content: space-between; align-items: center; }
+label { display: block; font-size: 12px; font-weight: 700; color: var(--muted); margin-bottom: 10px; }
+input { width: 100%; margin-top: 5px; padding: 12px 14px; font-size: 14px; font-family: inherit; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-2); outline: none; }
+input:focus { border-color: var(--accent); background: #fff; }
+
+.menu-list { display: flex; flex-direction: column; gap: 10px; }
+.item { display: flex; align-items: center; gap: 12px; padding: 10px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
+.item.soldout { opacity: 0.55; filter: grayscale(0.7); }
+.item.selected { border-color: var(--accent); background: var(--accent-soft); }
+.thumb { width: 64px; height: 64px; border-radius: 14px; object-fit: cover; background: var(--surface-2); display: grid; place-items: center; font-size: 26px; flex-shrink: 0; }
+.item-info { flex: 1; min-width: 0; }
+.item-name { font-size: 14.5px; font-weight: 800; margin: 0; }
+.item-price { font-size: 14px; font-weight: 800; color: var(--accent); margin-top: 3px; }
+.sold-tag { font-size: 10px; font-weight: 800; color: #fff; background: var(--danger); padding: 2px 7px; border-radius: 6px; display: inline-block; margin-top: 4px; }
+.qty-box { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.btn-qty { width: 30px; height: 30px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); font-size: 16px; font-weight: 800; cursor: pointer; }
+.btn-add { padding: 7px 12px; border-radius: 10px; border: 0; font-weight: 800; font-size: 12.5px; background: var(--accent-soft); color: var(--accent); cursor: pointer; }
+.btn-add:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.sticky-bar {
+  position: fixed; left: 12px; right: 12px; bottom: 14px; max-width: 496px; margin: 0 auto;
+  background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #fff;
+  padding: 12px 16px; border-radius: 20px; display: flex; justify-content: space-between; align-items: center;
+  box-shadow: 0 14px 32px color-mix(in srgb, var(--accent) 40%, transparent); z-index: 50;
+}
+.sticky-bar button { background: #fff; color: var(--text); border: 0; padding: 10px 16px; border-radius: 12px; font-weight: 800; font-size: 14px; cursor: pointer; }
+.btn-primary { width: 100%; border: 0; padding: 14px; border-radius: 14px; font-size: 15px; font-weight: 800; color: #fff; background: linear-gradient(135deg, var(--accent), var(--accent-2)); cursor: pointer; margin-top: 8px; }
+.btn-outline { width: 100%; border: 1.5px solid var(--line); padding: 11px; border-radius: 12px; font-size: 13.5px; font-weight: 700; background: var(--surface); color: var(--text); cursor: pointer; margin-top: 8px; }
+
+/* Active Token — Single Clean Timer */
+.sticky-now {
+  position: sticky; top: 8px; z-index: 40; background: #0f172a; color: #fff; border-radius: 16px;
+  padding: 10px 14px; display: flex; justify-content: space-between; align-items: center;
+  box-shadow: 0 10px 25px rgba(15,23,42,0.28); margin-bottom: 12px;
+}
+.sticky-now strong { font-size: 20px; color: #4ade80; font-variant-numeric: tabular-nums; }
+.token-hero { text-align: center; padding: 22px 16px; border-radius: 22px; background: linear-gradient(135deg, var(--accent-soft), #fff); border: 2px solid var(--accent); }
+.token-num { font-size: 56px; font-weight: 800; line-height: 1; color: var(--accent); font-variant-numeric: tabular-nums; margin: 6px 0; }
+.timer-box {
+  margin: 12px auto 6px; padding: 12px 18px; border-radius: 16px; background: #0f172a; color: #fff;
+  display: inline-block; min-width: 196px;
+}
+.timer-box small { display: block; font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.78; }
+.timer-box strong { font-size: 34px; font-weight: 800; font-variant-numeric: tabular-nums; color: #fbbf24; }
+.timer-box.ready strong { color: #4ade80; }
+.status-pill { display: inline-block; padding: 5px 14px; border-radius: 999px; font-size: 12px; font-weight: 800; background: var(--warn); color: #fff; margin-top: 6px; }
+.status-pill.paid, .status-pill.serving, .status-pill.done { background: var(--ok); }
+.status-pill.skipped, .status-pill.expired { background: var(--danger); }
+.rule-note { font-size: 11.5px; color: var(--muted); margin-top: 10px; }
+.pay-alert {
+  margin: 10px 0 6px; padding: 10px 12px; border-radius: 12px;
+  background: #fff7ed; border: 1.5px solid #f59e0b; color: #9a3412;
+  font-size: 12.5px; font-weight: 800; line-height: 1.35;
+}
+.pay-alert.urgent { background: #fef2f2; border-color: #ef4444; color: #991b1b; }
+.status-timeline {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px;
+  margin: 14px 0 10px; position: relative;
+}
+.st-step {
+  background: var(--surface-2); border: 1.5px solid var(--line); border-radius: 12px;
+  padding: 8px 4px; text-align: center; font-size: 10px; font-weight: 700; color: var(--muted);
+  transition: all .25s ease;
+}
+.st-step .ico { display: block; font-size: 16px; margin-bottom: 3px; opacity: 0.55; }
+.st-step.done { background: #ecfdf5; border-color: var(--ok); color: #065f46; }
+.st-step.done .ico { opacity: 1; }
+.st-step.active {
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  border-color: transparent; color: #fff; box-shadow: 0 4px 12px rgba(0,0,0,0.14);
+}
+.st-step.active .ico { opacity: 1; }
+
+
+.summary-list { text-align: left; margin-top: 12px; border-top: 1px dashed var(--line); padding-top: 10px; font-size: 13px; }
+.summary-row { display: flex; justify-content: space-between; margin-bottom: 4px; }
+
+/* Balanced Tic-Tac-Toe & Score */
+.tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; background: var(--surface-2); padding: 4px; border-radius: 12px; margin-bottom: 12px; }
+.tab-btn { border: 0; background: transparent; padding: 8px; border-radius: 9px; font-weight: 700; font-size: 13px; cursor: pointer; color: var(--muted); }
+.tab-btn.active { background: #fff; color: var(--accent); box-shadow: 0 2px 6px rgba(0,0,0,0.06); }
+.score-row { display: flex; justify-content: center; gap: 12px; font-size: 12px; font-weight: 700; color: var(--muted); margin-bottom: 6px; }
+.score-row span b { color: var(--text); }
+.ttt-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; max-width: 240px; margin: 10px auto; }
+.ttt-cell { height: 72px; border-radius: 14px; border: 2px solid var(--line); background: var(--surface-2); font-size: 28px; font-weight: 800; cursor: pointer; color: var(--text); }
+.ttt-cell.x { color: var(--accent); }
+.ttt-cell.o { color: #2563eb; }
+.trivia-box { background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); padding: 14px; border-radius: 14px; font-size: 14px; font-weight: 600; min-height: 74px; }
+.toast { position: fixed; left: 50%; bottom: 92px; transform: translateX(-50%); background: #0f172a; color: #fff; padding: 10px 18px; border-radius: 999px; font-size: 13px; font-weight: 700; z-index: 99; opacity: 0; pointer-events: none; transition: opacity .2s ease; }
+.toast.show { opacity: 1; }
+</style>
+</head>
+<body data-mode="food">
+<div class="container">
+  <div id="orderView">
+    <header class="hero" id="hero">
+      <img id="heroBanner" class="hidden" alt="Banner">
+      <div class="hero-inner">
+        <div class="hero-top">
+          <span class="badge" id="modeBadge">🍽️ Tiffin / Food Counter</span>
+          <span class="live-pill"><span class="dot"></span> <span id="syncText">Live</span></span>
+        </div>
+        <h1 id="shopName">Sri Tiffin Center</h1>
+        <p id="shopTagline">Scan chesi Token teeskondi</p>
+      </div>
+    </header>
+
+    <div class="now-bar">
+      <div class="stat-card"><small>Now Serving</small><strong id="nowServingTop">#0</strong></div>
+      <div class="stat-card"><small>Min Wait Time</small><strong id="minWaitTop">15m</strong></div>
+    </div>
+
+    <div class="card">
+      <h2>Customer Details</h2>
+      <label>Mee Peru (Name)<input id="custName" placeholder="e.g. Siva" autocomplete="name"></label>
+      <label>Phone Number (optional)<input id="custPhone" placeholder="10 digits mobile number" inputmode="numeric" maxlength="10"></label>
+      <div id="clinicFeeBanner" class="hidden" style="background:var(--accent-soft);border:1.5px solid var(--accent);border-radius:14px;padding:10px 14px;margin:8px 0 10px;display:flex;justify-content:space-between;align-items:center;font-weight:800;color:var(--accent);"><span>Consultation / Token Fee</span><span id="clinicFeeText">₹200</span></div>
+      <button type="button" class="btn-primary hidden" id="quickTokenBtn">Get Token Now →</button>
+      <div class="rule-note" id="unpaidRuleNote">ℹ️ Rule: 1 device = 1 active token. Unpaid food tokens 15 mins lo pay cheyakapothe auto-expire avuthayi.</div>
+    </div>
+
+    <div class="card" id="menuCard">
+      <h2><span id="menuTitle">Select Items</span><span id="cartCountBadge" class="badge" style="background:var(--accent-soft);color:var(--accent)">0 selected</span></h2>
+      <div class="menu-list" id="menuList"></div>
+    </div>
+  </div>
+
+  <div id="tokenView" class="hidden">
+    <!-- Single timer only: top bar shows Now Serving + People Ahead -->
+    <div class="sticky-now">
+      <div><small style="opacity:.75;display:block;font-size:10px">NOW SERVING</small><strong id="stickyNowNum">#0</strong></div>
+      <div style="text-align:right"><small style="opacity:.75;display:block;font-size:10px">PEOPLE AHEAD</small><strong id="aheadCount" style="color:#38bdf8">0</strong></div>
+    </div>
+
+    <div class="card token-hero">
+      <div style="font-size:12px;font-weight:800;color:var(--muted);letter-spacing:0.06em" id="tokenShopLabel">YOUR TOKEN NUMBER</div>
+      <div class="token-num" id="myTokenNum">#0</div>
+      <div class="timer-box" id="timerBox">
+        <small>Estimated Wait Time</small>
+        <strong id="countdownDisplay">15:00</strong>
+      </div>
+      <div><span class="status-pill" id="myTokenStatus">Waiting</span></div>
+      <div class="status-timeline" id="statusTimeline">
+        <div class="st-step" id="st1"><span class="ico">🎫</span><span id="st1Txt">Token Booked</span></div>
+        <div class="st-step" id="st2"><span class="ico">💳</span><span id="st2Txt">Payment Done</span></div>
+        <div class="st-step" id="st3"><span class="ico">🔔</span><span id="st3Txt">Called / Turn</span></div>
+        <div class="st-step" id="st4"><span class="ico">✅</span><span id="st4Txt">Finished</span></div>
+      </div>
+      <div class="pay-alert hidden" id="foodPayAlert"></div>
+      <div style="margin-top:10px;font-size:14px;font-weight:800;color:var(--text)" id="myTokenTotalWrap">Total: <span id="myTokenTotal">₹0</span></div>
+      <div class="summary-list hidden" id="myCartSummary"></div>
+      <div class="rule-note" id="lockHint">Active token undi — ee token complete/skip/expire ayyaka next token teeskocchu.</div>
+      <button type="button" class="btn-outline hidden" id="newTokenBtn">+ New Token</button>
+    </div>
+
+    <div class="card">
+      <h2>⏳ Wait Timepass</h2>
+      <div class="tabs">
+        <button type="button" class="tab-btn active" data-tab="ttt">🎮 Tic-Tac-Toe</button>
+        <button type="button" class="tab-btn" data-tab="trivia">💡 Fun Facts</button>
+      </div>
+      <div id="tabTtt">
+        <div class="score-row">
+          <span>You: <b id="scWin">0</b></span>
+          <span>Bot: <b id="scLose">0</b></span>
+          <span>Draw: <b id="scDraw">0</b></span>
+        </div>
+        <div style="text-align:center;font-size:13px;font-weight:700;color:var(--muted)" id="tttStatus">Your turn (X) — Smart Bot</div>
+        <div class="ttt-grid" id="tttGrid"></div>
+        <button type="button" class="btn-outline" id="tttReset">Restart Game</button>
+      </div>
+      <div id="tabTrivia" class="hidden">
+        <div class="trivia-box" id="triviaText"></div>
+        <button type="button" class="btn-primary" id="nextTriviaBtn">Next Fact →</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="sticky-bar hidden" id="cartBar">
+  <div>
+    <div style="font-size:11px;opacity:.88" id="barItems">0 items</div>
+    <strong style="font-size:20px">₹<span id="barTotal">0</span></strong>
+  </div>
+  <button type="button" id="generateTokenBtn">Generate Token →</button>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script>
+const FIREBASE_CONFIG = { apiKey: "", authDomain: "", databaseURL: "https://YOUR-PROJECT-default-rtdb.asia-southeast1.firebasedatabase.app", projectId: "" };
+const SHOP_ID = new URLSearchParams(location.search).get('shop') || 'demo_shop';
+const TODAY = new Date().toISOString().slice(0, 10);
+const $ = id => document.getElementById(id);
+const toast = m => { const t = $('toast'); t.textContent = m; t.classList.add('show'); clearTimeout(window._tt); window._tt = setTimeout(() => t.classList.remove('show'), 2600); };
+
+const DEFAULT_SHOP = {
+  name: 'Sri Tiffin Center', mode: 'food', banner: '', tagline: 'Scan chesi Token teeskondi',
+  minWaitMins: 15, tokenFee: 200, currentToken: 0, lastToken: 0, items: {}, tokens: {}, history: {}
+};
+const MODE_LABELS = { food: '🍽️ Tiffin / Food Counter', clinic: '🏥 Hospital / Doctor Clinic', salon: '✂️ Salon & Spa' };
+const FACTS = {
+  food: ['Idli is fermented and rich in probiotics — light and healthy!', 'Dum Biryani gets its aroma from slow-cooking under a sealed lid.', 'Warm water after meals helps digestion.'],
+  clinic: ['Drink 2–3 litres of water daily to stay energized.', 'Follow 20-20-20 rule to relax eyes from screen strain.', 'A 15-min walk after lunch supports healthy digestion.'],
+  salon: ['Use lukewarm water for washing hair to keep natural shine.', 'Trimming split ends every 6–8 weeks keeps hair healthy.', 'Apply sunscreen after facials before stepping out!']
+};
+
+const USE_FB = Boolean(FIREBASE_CONFIG.apiKey && FIREBASE_CONFIG.databaseURL);
+let fbDb = null;
+if (USE_FB) { firebase.initializeApp(FIREBASE_CONFIG); fbDb = firebase.database(); $('syncText').textContent = 'Firebase Live'; }
+else $('syncText').textContent = 'Demo Mode';
+
+const LS_KEY = `qtoken_${SHOP_ID}`;
+const readDemo = () => { try { return JSON.parse(localStorage.getItem(LS_KEY)) || { ...DEFAULT_SHOP }; } catch (e) { return { ...DEFAULT_SHOP }; } };
+const writeDemo = d => localStorage.setItem(LS_KEY, JSON.stringify(d));
+
+let shopData = readDemo(), cart = {}, activeTokenNum = Number(localStorage.getItem(`my_token_${SHOP_ID}_${TODAY}`) || 0);
+let currentTargetTime = 0, currentTokenStatus = '', alertedNear = false, alertedReady = false; let lastSeenStatus = '';
+
+function formatTimer(ms) {
+  if (ms <= 0) return '00:00';
+  const totalSec = Math.floor(ms / 1000);
+  return `${String(Math.floor(totalSec / 60)).padStart(2, '0')}:${String(totalSec % 60).padStart(2, '0')}`;
+}
+let currentTokenTime = 0;
+function tickCountdown() {
+  if (!activeTokenNum || $('tokenView').classList.contains('hidden')) return;
+  const alertEl = $('foodPayAlert');
+  if (shopData.mode === 'food' && currentTokenStatus === 'unpaid' && currentTokenTime) {
+    const payRem = (currentTokenTime + 15 * 60000) - Date.now();
+    if (payRem > 0) {
+      alertEl.classList.remove('hidden');
+      alertEl.classList.toggle('urgent', payRem <= 5 * 60000);
+      alertEl.textContent = `⚠️ Counter daggara pay cheyandi! Time left: ${formatTimer(payRem)} (15 mins daatithe token expire avuthundi)`;
+    } else {
+      alertEl.classList.remove('hidden');
+      alertEl.classList.add('urgent');
+      alertEl.textContent = '❌ 15 mins daatipoyindi — unpaid token expire ayyindi.';
+    }
+  } else {
+    alertEl.classList.add('hidden');
+  }
+  if (currentTokenStatus === 'done') {
+    $('countdownDisplay').textContent = 'DONE ✅'; $('timerBox').classList.add('ready'); return;
+  }
+  if (currentTokenStatus === 'skipped' || currentTokenStatus === 'expired') {
+    $('countdownDisplay').textContent = currentTokenStatus.toUpperCase(); $('timerBox').classList.remove('ready'); return;
+  }
+  const rem = currentTargetTime - Date.now();
+  const txt = rem > 0 ? formatTimer(rem) : 'Ready!';
+  $('countdownDisplay').textContent = txt;
+  $('timerBox').classList.toggle('ready', rem <= 0);
+  if (rem <= 0 && !alertedReady) {
+    alertedReady = true;
+    if (navigator.vibrate) navigator.vibrate([250, 120, 250]);
+    toast('🔔 Mee wait time poorthi ayyindi! Counter daggara check cheyandi.');
+  }
+}
+setInterval(tickCountdown, 1000);
+
+async function issueToken(payload) {
+  const now = Date.now();
+  const waitMs = Math.max(1, Number(shopData.minWaitMins || 15)) * 60000;
+  const targetTime = now + waitMs;
+  if (USE_FB) {
+    const res = await fbDb.ref(`shops/${SHOP_ID}/lastToken`).transaction(curr => (curr || 0) + 1);
+    const num = res.snapshot.val();
+    const record = { ...payload, num, time: now, targetTime };
+    await fbDb.ref(`shops/${SHOP_ID}/tokens/${num}`).set(record);
+    await fbDb.ref(`shops/${SHOP_ID}/history/${TODAY}/${num}`).set(record);
+    return num;
+  } else {
+    const d = readDemo(); const num = (d.lastToken || 0) + 1; d.lastToken = num;
+    d.tokens = d.tokens || {}; d.history = d.history || {}; d.history[TODAY] = d.history[TODAY] || {};
+    const record = { ...payload, num, time: now, targetTime };
+    d.tokens[num] = record; d.history[TODAY][num] = record;
+    writeDemo(d); return num;
+  }
+}
+
+function renderApp(data) {
+  shopData = { ...DEFAULT_SHOP, ...data };
+  const mode = shopData.mode || 'food';
+  document.body.setAttribute('data-mode', mode);
+  document.title = `${shopData.name || 'Live Token'} — ${mode === 'clinic' ? 'Patient Queue' : 'Live Token'}`;
+  $('modeBadge').textContent = MODE_LABELS[mode] || MODE_LABELS.food;
+  $('shopName').textContent = shopData.name || 'Live Queue';
+  $('shopTagline').textContent = shopData.tagline || '';
+  $('tokenShopLabel').textContent = (shopData.name || 'LIVE QUEUE').toUpperCase() + ' · YOUR TOKEN';
+  $('minWaitTop').textContent = `${shopData.minWaitMins || 15}m`;
+  $('unpaidRuleNote').textContent = mode === 'food'
+    ? 'ℹ️ Rule: 1 device = 1 active token. Counter daggara 15 mins lo pay cheyakapothe token expire avuthundi.'
+    : 'ℹ️ Rule: 1 device = 1 active token. Turn miss kakunda live status chusukondi.';
+
+  const hasBanner = Boolean(shopData.banner);
+  $('hero').classList.toggle('has-banner', hasBanner);
+  $('heroBanner').classList.toggle('hidden', !hasBanner);
+  if (hasBanner && $('heroBanner').src !== shopData.banner) $('heroBanner').src = shopData.banner;
+
+  const cur = Number(shopData.currentToken || 0);
+  $('nowServingTop').textContent = '#' + cur;
+  const isClinic = mode === 'clinic';
+  const cFee = Number(shopData.tokenFee ?? 0);
+  $('menuCard').classList.toggle('hidden', isClinic);
+  $('quickTokenBtn').classList.toggle('hidden', !isClinic);
+  $('clinicFeeBanner').classList.toggle('hidden', !isClinic);
+  $('clinicFeeText').textContent = cFee > 0 ? `₹${cFee}` : 'Free';
+  $('quickTokenBtn').textContent = cFee > 0 ? `Get Token (₹${cFee}) →` : 'Get Token Now →';
+  $('menuTitle').textContent = mode === 'salon' ? 'Select Services' : 'Select Items';
+  if (!isClinic) renderMenu();
+  updateCartBar();
+
+  const tok = shopData.tokens?.[activeTokenNum] || shopData.history?.[TODAY]?.[activeTokenNum];
+  if (activeTokenNum && tok) {
+    // Auto-expire check for unpaid food tokens older than 15 mins
+    if (mode === 'food' && tok.status === 'unpaid' && (Date.now() - tok.time > 15 * 60000)) {
+      tok.status = 'expired';
+      if (USE_FB) { fbDb.ref(`shops/${SHOP_ID}/tokens/${tok.num}/status`).set('expired'); fbDb.ref(`shops/${SHOP_ID}/history/${TODAY}/${tok.num}/status`).set('expired'); }
+    }
+    showTokenView(tok, cur);
+  }
+}
+
+function renderMenu() {
+  const host = $('menuList'); host.textContent = '';
+  Object.entries(shopData.items || {}).forEach(([id, item]) => {
+    const qty = cart[id] || 0, inStock = item.inStock !== false;
+    const row = document.createElement('div');
+    row.className = 'item' + (!inStock ? ' soldout' : '') + (qty > 0 ? ' selected' : '');
+    const thumb = item.img ? `<img class="thumb" src="${item.img}" alt="${item.name}">` : `<div class="thumb">${item.emoji || (shopData.mode === 'salon' ? '✂️' : '🍽️')}</div>`;
+    row.innerHTML = `${thumb}<div class="item-info"><p class="item-name">${item.name}</p><div class="item-price">₹${item.price}</div>${!inStock ? '<span class="sold-tag">SOLD OUT</span>' : ''}</div>`;
+    const ctl = document.createElement('div'); ctl.className = 'qty-box';
+    if (!inStock) { const b = document.createElement('button'); b.className = 'btn-add'; b.textContent = 'Out'; b.disabled = true; ctl.append(b); }
+    else if (qty === 0) { const b = document.createElement('button'); b.className = 'btn-add'; b.textContent = '+ Add'; b.onclick = () => { cart[id] = 1; renderMenu(); updateCartBar(); }; ctl.append(b); }
+    else {
+      const m = document.createElement('button'); m.className = 'btn-qty'; m.textContent = '−'; m.onclick = () => { cart[id]--; if (cart[id] <= 0) delete cart[id]; renderMenu(); updateCartBar(); };
+      const q = document.createElement('strong'); q.textContent = qty;
+      const p = document.createElement('button'); p.className = 'btn-qty'; p.textContent = '+'; p.onclick = () => { cart[id]++; renderMenu(); updateCartBar(); };
+      ctl.append(m, q, p);
+    }
+    row.append(ctl); host.append(row);
+  });
+}
+
+function getCartDetails() {
+  const items = shopData.items || {}; let total = 0, count = 0, list = [];
+  Object.entries(cart).forEach(([id, qty]) => { const it = items[id]; if (it && it.inStock !== false) { total += it.price * qty; count += qty; list.push({ id, name: it.name, price: it.price, qty }); } });
+  return { total, count, list };
+}
+function updateCartBar() {
+  const { total, count } = getCartDetails();
+  $('cartCountBadge').textContent = `${count} selected`;
+  $('cartBar').classList.toggle('hidden', shopData.mode === 'clinic' || count === 0 || !$('tokenView').classList.contains('hidden'));
+  $('barItems').textContent = `${count} item${count === 1 ? '' : 's'}`; $('barTotal').textContent = total;
+}
+
+async function handleGenerate(isClinic) {
+  // Rule: 1 device = 1 active token
+  if (activeTokenNum && !['done', 'skipped', 'expired'].includes(currentTokenStatus)) {
+    toast('Mee device lo already active token undi!'); return;
+  }
+  const name = $('custName').value.trim(), phone = $('custPhone').value.replace(/\D/g, '');
+  if (!name) { toast('Mee peru enter cheyandi'); $('custName').focus(); return; }
+  const { total, count, list } = getCartDetails();
+  if (!isClinic && count === 0) { toast('Minimum 1 item select cheyandi'); return; }
+  const cFee = Number(shopData.tokenFee ?? 0); const num = await issueToken({ name, phone, cart: isClinic ? [] : list, total: isClinic ? cFee : total, status: shopData.mode === 'food' ? 'unpaid' : 'waiting' });
+  activeTokenNum = num; localStorage.setItem(`my_token_${SHOP_ID}_${TODAY}`, String(num));
+  alertedNear = false; alertedReady = false; cart = {};
+  toast(`Token #${num} generated!`); if (!USE_FB) renderApp(readDemo());
+}
+$('generateTokenBtn').onclick = () => handleGenerate(false);
+$('quickTokenBtn').onclick = () => handleGenerate(true);
+$('newTokenBtn').onclick = () => {
+  activeTokenNum = 0; currentTokenStatus = ''; lastSeenStatus = '';
+  localStorage.removeItem(`my_token_${SHOP_ID}_${TODAY}`);
+  $('tokenView').classList.add('hidden'); $('orderView').classList.remove('hidden'); updateCartBar();
+};
+
+function showTokenView(tok, cur) {
+  $('orderView').classList.add('hidden'); $('cartBar').classList.add('hidden'); $('tokenView').classList.remove('hidden');
+  $('stickyNowNum').textContent = '#' + cur; $('myTokenNum').textContent = '#' + tok.num;
+  currentTargetTime = tok.targetTime || (tok.time + (shopData.minWaitMins || 15) * 60000);
+  currentTokenTime = tok.time || Date.now();
+  currentTokenStatus = tok.status;
+  tickCountdown();
+
+  const ahead = Math.max(0, tok.num - cur - 1);
+  $('aheadCount').textContent = tok.num <= cur ? '0' : ahead;
+  $('myTokenTotalWrap').classList.remove('hidden');
+  const labelPrefix = shopData.mode === 'clinic' ? 'Token Fee: ' : 'Total: ';
+  $('myTokenTotalWrap').innerHTML = `${labelPrefix}<span id="myTokenTotal">${tok.total > 0 ? '₹' + tok.total : 'Free'}</span>`;
+
+  const isClinicMode = shopData.mode === 'clinic';
+  const st = $('myTokenStatus');
+  const map = {
+    unpaid: isClinicMode ? 'Pending Fee' : 'Pay at Counter',
+    paid: 'Payment Confirmed ✅',
+    waiting: 'In Queue',
+    serving: isClinicMode ? 'DOCTOR CALLING 🔔' : 'NOW SERVING 🔔',
+    done: isClinicMode ? 'Visit Finished ✅' : 'Completed ✅',
+    skipped: 'Skipped',
+    expired: 'Expired (Unpaid 15m)'
+  };
+  st.textContent = map[tok.status] || tok.status;
+  st.className = 'status-pill ' + tok.status;
+
+  // 4-step visual timeline labels (no "order" wording for hospital)
+  $('st1Txt').textContent = isClinicMode ? 'Token Issued' : 'Token Booked';
+  $('st2Txt').textContent = isClinicMode ? 'Fee Paid' : 'Paid';
+  $('st3Txt').textContent = isClinicMode ? 'Doctor Call' : 'Called';
+  $('st4Txt').textContent = isClinicMode ? 'Visit Done' : 'Finished';
+
+  const stepMap = { unpaid: 1, waiting: 1, paid: 2, serving: 3, done: 4 };
+  const curStep = stepMap[tok.status] || 1;
+  const isBad = tok.status === 'skipped' || tok.status === 'expired';
+  [1, 2, 3, 4].forEach(i => {
+    const el = $('st' + i);
+    el.classList.remove('done', 'active');
+    if (isBad) return;
+    if (i < curStep || (i === 4 && tok.status === 'done')) el.classList.add('done');
+    else if (i === curStep) el.classList.add('active');
+  });
+
+  // Instant vibration & toast alert when status changes
+  if (lastSeenStatus && lastSeenStatus !== tok.status) {
+    if (navigator.vibrate) navigator.vibrate([180, 90, 180]);
+    if (tok.status === 'paid') toast('✅ Mee payment confirm ayyindi!');
+    else if (tok.status === 'serving') toast(isClinicMode ? '🔔 Doctor garu mee token pilusthunnaru!' : '🔔 Mee token pilicharu! Counter daggara ki randi.');
+    else if (tok.status === 'done') toast(isClinicMode ? '✅ Mee visit finish ayyindi. Thank you!' : '✅ Mee token finish ayyindi. Thank you!');
+  }
+  lastSeenStatus = tok.status;
+
+  // Unlock "+ New Token" only when current token is finished / skipped / expired
+  const isFinished = ['done', 'skipped', 'expired'].includes(tok.status);
+  $('newTokenBtn').classList.toggle('hidden', !isFinished);
+  $('lockHint').classList.toggle('hidden', isFinished);
+
+  if (tok.cart && tok.cart.length) {
+    $('myCartSummary').classList.remove('hidden');
+    $('myCartSummary').innerHTML = tok.cart.map(c => `<div class="summary-row"><span>${c.qty}× ${c.name}</span><b>₹${c.price * c.qty}</b></div>`).join('');
+  } else $('myCartSummary').classList.add('hidden');
+
+  if (!alertedNear && (tok.num - cur <= 2 && tok.num >= cur) && !isFinished) {
+    alertedNear = true; if (navigator.vibrate) navigator.vibrate([200, 100, 200]); toast('🔔 Mee turn degarlo undi!');
+  }
+}
+
+/* Balanced Tic-Tac-Toe (Medium Difficulty: blocks & wins, sometimes plays naturally so customer wins & loses!) */
+document.querySelectorAll('.tab-btn').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.tab-btn').forEach(x => x.classList.toggle('active', x === b));
+  $('tabTtt').classList.toggle('hidden', b.dataset.tab !== 'ttt'); $('tabTrivia').classList.toggle('hidden', b.dataset.tab !== 'trivia');
+});
+let board = Array(9).fill(''), gameOver = false, scW = 0, scL = 0, scD = 0;
+const WINS = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+function checkWin(b) { for (const [a,c,d] of WINS) if (b[a] && b[a] === b[c] && b[a] === b[d]) return b[a]; return b.includes('') ? null : 'draw'; }
+function findMove(sym) {
+  for (const [a,c,d] of WINS) {
+    const line = [board[a], board[c], board[d]];
+    if (line.filter(x => x === sym).length === 2 && line.includes('')) {
+      return [a,c,d][line.indexOf('')];
+    }
+  }
+  return -1;
+}
+function smartBotMove() {
+  const empty = board.map((x, idx) => x ? null : idx).filter(x => x !== null);
+  if (!empty.length) return -1;
+  // 1. Always try to win if 2 in a row
+  const winIdx = findMove('O');
+  if (winIdx !== -1 && Math.random() < 0.85) return winIdx;
+  // 2. Block player's win 70% of the time (so it's fair, not unbeatable!)
+  const blkIdx = findMove('X');
+  if (blkIdx !== -1 && Math.random() < 0.70) return blkIdx;
+  // 3. Take center if free 60% of the time
+  if (!board[4] && Math.random() < 0.60) return 4;
+  // 4. Otherwise pick random empty cell
+  return empty[Math.floor(Math.random() * empty.length)];
+}
+function renderTtt() {
+  const g = $('tttGrid'); g.textContent = '';
+  board.forEach((v, i) => {
+    const c = document.createElement('button');
+    c.className = 'ttt-cell' + (v ? ' ' + v.toLowerCase() : ''); c.textContent = v;
+    c.onclick = () => {
+      if (v || gameOver) return;
+      board[i] = 'X';
+      let w = checkWin(board);
+      if (!w) {
+        const bm = smartBotMove();
+        if (bm !== -1) board[bm] = 'O';
+        w = checkWin(board);
+      }
+      if (w) {
+        gameOver = true;
+        if (w === 'X') { scW++; $('scWin').textContent = scW; $('tttStatus').textContent = 'You Win! 🎉'; }
+        else if (w === 'O') { scL++; $('scLose').textContent = scL; $('tttStatus').textContent = 'Bot Wins! 😎 Try again'; }
+        else { scD++; $('scDraw').textContent = scD; $('tttStatus').textContent = "It's a Draw! 🤝"; }
+      }
+      renderTtt();
+    }; g.append(c);
+  });
+}
+$('tttReset').onclick = () => { board = Array(9).fill(''); gameOver = false; $('tttStatus').textContent = 'Your turn (X) — Smart Bot'; renderTtt(); };
+renderTtt();
+
+let factIdx = 0; $('nextTriviaBtn').onclick = () => { const l = FACTS[shopData.mode] || FACTS.food; $('triviaText').textContent = l[factIdx++ % l.length]; }; $('nextTriviaBtn').click();
+
+if (USE_FB) fbDb.ref(`shops/${SHOP_ID}`).on('value', s => { if (s.val()) renderApp(s.val()); });
+else { renderApp(readDemo()); setInterval(() => renderApp(readDemo()), 1500); }
+</script>
+</body>
+</html>
