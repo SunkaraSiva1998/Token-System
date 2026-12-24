@@ -298,13 +298,10 @@ const readDemo = () => { try { return JSON.parse(localStorage.getItem(LS_KEY)) |
 const writeDemo = d => localStorage.setItem(LS_KEY, JSON.stringify(d));
 
 let shopData = readDemo(), cart = {}, activeTokenNum = Number(localStorage.getItem(`my_token_${SHOP_ID}_${TODAY}`) || 0);
-let currentTargetTime = 0, currentTokenStatus = '', currentTokenTime = 0, currentTokenTotal = 0;
+let currentTargetTime = 0, currentTokenStatus = '', alertedNear = false, alertedReady = false, lastSeenStatus = '';
+let currentTokenTime = 0, currentTokenTotal = 0;
 
 function formatTimer(ms) {
   if (ms <= 0) return '00:00';
   const totalSec = Math.floor(ms / 1000);
-  return `${String(Math.floor(totalSec / 60)).padStart(2, '0')}:${String(totalSec % 60).padStart(2, '0')}`;
-}
-
-function tickCountdown() {
-  const modal = $('payWaitModa
+  return `${String(Math.floor(totalSec / 60)).padStart(2, '0')}:${String(totalSec % 60).padStart(2, 
