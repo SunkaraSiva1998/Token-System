@@ -6,25 +6,25 @@
 <title>TV Display — Now Serving</title>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet">
 <style>
-* { box-sizing: border-box; }
-body {
-  margin: 0; height: 100vh; display: flex; flex-direction: column; justify-content: center; align-items: center;
-  background: radial-gradient(circle at top, #1e293b, #020617); color: #fff;
-  font-family: 'Plus Jakarta Sans', system-ui, sans-serif; text-align: center; padding: 24px;
-}
-.shop { font-size: 30px; opacity: 0.85; margin-bottom: 10px; }
-.label { font-size: 26px; letter-spacing: 0.14em; color: #38bdf8; text-transform: uppercase; }
-.num {
-  font-size: clamp(120px, 28vw, 280px); font-weight: 800; line-height: 1;
-  color: #4ade80; text-shadow: 0 0 60px rgba(74, 222, 128, 0.35);
-  font-variant-numeric: tabular-nums; margin: 12px 0;
-}
-.next-row { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; margin-top: 20px; }
-.pill { background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.18); padding: 12px 24px; border-radius: 999px; font-size: 26px; }
-button {
-  position: fixed; bottom: 18px; right: 18px; border: 0; padding: 10px 16px; border-radius: 12px;
-  background: #38bdf8; color: #020617; font-weight: 800; cursor: pointer;
-}
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; height: 100vh; display: flex; flex-direction: column; justify-content: center; align-items: center;
+    background: radial-gradient(circle at top, #1e293b, #020617); color: #fff;
+    font-family: 'Plus Jakarta Sans', system-ui, sans-serif; text-align: center; padding: 24px;
+  }
+  .shop { font-size: 30px; opacity: 0.85; margin-bottom: 10px; }
+  .label { font-size: 26px; letter-spacing: 0.14em; color: #38bdf8; text-transform: uppercase; }
+  .num {
+    font-size: clamp(120px, 28vw, 280px); font-weight: 800; line-height: 1;
+    color: #4ade80; text-shadow: 0 0 60px rgba(74, 222, 128, 0.35);
+    font-variant-numeric: tabular-nums; margin: 12px 0;
+  }
+  .next-row { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; margin-top: 20px; }
+  .pill { background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.18); padding: 12px 24px; border-radius: 999px; font-size: 22px; font-weight: 800; }
+  button {
+    position: fixed; bottom: 18px; right: 18px; border: 0; padding: 10px 16px; border-radius: 12px;
+    background: #38bdf8; color: #020617; font-weight: 800; cursor: pointer;
+  }
 </style>
 </head>
 <body>
@@ -51,6 +51,8 @@ const FIREBASE_CONFIG = {
 const SHOP_ID = new URLSearchParams(location.search).get('shop') || 'demo_shop';
 const USE_FB = Boolean(FIREBASE_CONFIG.apiKey && FIREBASE_CONFIG.databaseURL);
 let voiceOn = false, lastSpoken = 0;
+
+// Screen Off Kakunda Wake Lock
 let wakeLock = null;
 async function keepScreenOn() {
   try {
@@ -68,19 +70,29 @@ document.addEventListener('click', () => {
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') keepScreenOn();
 });
-  
+
 document.getElementById('soundBtn').onclick = () => {
   voiceOn = !voiceOn;
   document.getElementById('soundBtn').textContent = voiceOn ? '🔊 Voice ON' : '🔇 Voice OFF';
+  if (voiceOn) keepScreenOn();
 };
 
+// Telugu + English Dual Announcement
 function announce(n) {
   if (!voiceOn || !('speechSynthesis' in window) || n === 0 || n === lastSpoken) return;
   lastSpoken = n;
-  const u = new SpeechSynthesisUtterance(`Token number ${n}, please proceed to the counter.`);
-  u.lang = 'en-IN'; u.rate = 0.9;
   window.speechSynthesis.cancel();
-  window.speechSynthesis.speak(u);
+
+  const en = new SpeechSynthesisUtterance(`Token number ${n}, please proceed to the counter.`);
+  en.lang = 'en-IN';
+  en.rate = 0.9;
+
+  const te = new SpeechSynthesisUtterance(`టోకెన్ నంబర్ ${n}, దయచేసి కౌంటర్ వద్దకు రండి.`);
+  te.lang = 'te-IN';
+  te.rate = 0.85;
+
+  window.speechSynthesis.speak(en);
+  window.speechSynthesis.speak(te);
 }
 
 function render(d) {
@@ -96,10 +108,6 @@ function render(d) {
 if (USE_FB) {
   firebase.initializeApp(FIREBASE_CONFIG);
   firebase.database().ref(`shops/${SHOP_ID}`).on('value', s => render(s.val()));
-} else {
-  const read = () => { try { return JSON.parse(localStorage.getItem(`qtoken_${SHOP_ID}`)); } catch (e) { return null; } };
-  render(read());
-  setInterval(() => render(read()), 1500);
 }
 </script>
 </body>
