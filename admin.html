@@ -42,7 +42,7 @@ body { margin: 0; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; backg
 .stat strong { font-size: 24px; font-weight: 800; color: var(--accent); font-variant-numeric: tabular-nums; }
 
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin-top: 12px; box-shadow: var(--shadow); }
-.card h2 { margin: 0 0 12px; font-size: 15.5px; font-weight: 800; display: flex; justify-content: space-between; align-items: center; }
+.card h2 { margin: 0 0 12px; font-size: 15.5px; font-weight: 800; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
 
 .actions-row { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 8px; }
 .btn { border: 0; padding: 11px 12px; border-radius: 12px; font-weight: 800; font-size: 13px; cursor: pointer; font-family: inherit; }
@@ -84,6 +84,13 @@ input:focus, select:focus { border-color: var(--accent); background: #fff; }
 .qr-box img { max-width: 220px; border-radius: 12px; background: #fff; padding: 10px; }
 .url-copy { font-size: 12px; word-break: break-all; background: #fff; padding: 10px; border-radius: 10px; border: 1px solid var(--line); margin: 10px 0; font-family: monospace; }
 
+.hist-summary-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+.hist-chip { background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent); border-radius: 12px; padding: 10px 8px; text-align: center; }
+.hist-chip small { display: block; font-size: 10px; font-weight: 700; color: var(--muted); text-transform: uppercase; }
+.hist-chip strong { font-size: 18px; font-weight: 800; color: var(--accent); }
+.item-summary-list { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.item-pill { background: var(--surface-2); border: 1px solid var(--line); border-radius: 999px; padding: 5px 11px; font-size: 12px; font-weight: 700; }
+
 .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #0f172a; color: #fff; padding: 10px 18px; border-radius: 999px; font-size: 13px; font-weight: 700; z-index: 999; opacity: 0; pointer-events: none; transition: opacity .2s ease; }
 .toast.show { opacity: 1; }
 
@@ -118,7 +125,7 @@ input:focus, select:focus { border-color: var(--accent); background: #fff; }
     <button class="nav-tab" data-tab="walkin">➕ Walk-in Token</button>
     <button class="nav-tab" data-tab="menu">Menu & Stock</button>
     <button class="nav-tab" data-tab="qr">Link & QR Code</button>
-    <button class="nav-tab" data-tab="history">Today's History</button>
+    <button class="nav-tab" data-tab="history">History & CSV</button>
     <button class="nav-tab" data-tab="settings">Settings</button>
   </div>
 
@@ -143,7 +150,7 @@ input:focus, select:focus { border-color: var(--accent); background: #fff; }
     </div>
   </div>
 
-  <!-- TAB 2: WALK-IN / MANUAL TOKEN (For customers without phones) -->
+  <!-- TAB 2: WALK-IN / MANUAL TOKEN -->
   <div id="tab-walkin" class="hidden">
     <div class="card">
       <h2>➕ Walk-in / Manual Token</h2>
@@ -199,10 +206,30 @@ input:focus, select:focus { border-color: var(--accent); background: #fff; }
     </div>
   </div>
 
-  <!-- TAB 5: TODAY'S HISTORY -->
+  <!-- TAB 5: HISTORY, DATE PICKER, ITEM SUMMARY & CSV EXPORT -->
   <div id="tab-history" class="hidden">
     <div class="card">
-      <h2>Today's History</h2>
+      <h2>
+        <span>History & Reports</span>
+        <button class="btn btn-ok" style="padding:7px 12px;font-size:12px" id="exportCsvBtn">📥 Export CSV</button>
+      </h2>
+      <div class="grid-2" style="margin-bottom:10px;align-items:end">
+        <label style="margin:0">Select Date<input type="date" id="histDatePicker"></label>
+        <div style="display:flex;gap:6px">
+          <button class="btn btn-soft" style="flex:1;padding:10px 6px;font-size:12px" id="histTodayBtn">Today</button>
+          <button class="btn btn-soft" style="flex:1;padding:10px 6px;font-size:12px" id="histYestBtn">Yesterday</button>
+        </div>
+      </div>
+
+      <div class="hist-summary-grid">
+        <div class="hist-chip"><small>Tokens</small><strong id="hStatTokens">0</strong></div>
+        <div class="hist-chip"><small>Revenue</small><strong id="hStatRev">₹0</strong></div>
+        <div class="hist-chip"><small>Total Items</small><strong id="hStatItems">0</strong></div>
+      </div>
+
+      <div style="font-size:12px;font-weight:700;color:var(--muted);margin-bottom:6px">Item-wise Summary (Paid / Serving / Done):</div>
+      <div class="item-summary-list" id="histItemSummary"></div>
+
       <div class="tok-list" id="historyList"></div>
     </div>
   </div>
@@ -261,7 +288,14 @@ const FIREBASE_CONFIG = {
   measurementId: "G-VDHRL17313"
 };
 const SHOP_ID = new URLSearchParams(location.search).get('shop') || 'demo_shop';
-const TODAY = new Date().toISOString().slice(0, 10);
+const fmtDate = d => {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+};
+const TODAY = fmtDate(new Date());
+const YESTERDAY = (() => { const d = new Date(); d.setDate(d.getDate() - 1); return fmtDate(d); })();
 const $ = id => document.getElementById(id);
 const toast = m => { const t = $('toast'); t.textContent = m; t.classList.add('show'); clearTimeout(window._tt); window._tt = setTimeout(() => t.classList.remove('show'), 2600); };
 
@@ -271,6 +305,12 @@ const fbDb = firebase.database();
 const MODE_LABELS = { food: '🍽️ Tiffin / Food', clinic: '🏥 Clinic', salon: '✂️ Salon' };
 let shopData = { name: 'Sri Tiffin Center', mode: 'food', minWaitMins: 15, tokenFee: 200, currentToken: 0, lastToken: 0, items: {}, tokens: {}, history: {} };
 let wiCart = {};
+let selectedHistDate = TODAY;
+
+$('histDatePicker').value = TODAY;
+$('histDatePicker').onchange = () => { selectedHistDate = $('histDatePicker').value || TODAY; renderHistorySection(); };
+$('histTodayBtn').onclick = () => { selectedHistDate = TODAY; $('histDatePicker').value = TODAY; renderHistorySection(); };
+$('histYestBtn').onclick = () => { selectedHistDate = YESTERDAY; $('histDatePicker').value = YESTERDAY; renderHistorySection(); };
 
 function switchTab(tab) {
   document.querySelectorAll('.nav-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
@@ -297,7 +337,6 @@ function renderAdmin() {
   $('adminShopTitle').textContent = `${shopData.name || 'Shop'} — Admin`;
   $('adminModePill').textContent = MODE_LABELS[mode] || MODE_LABELS.food;
 
-  // Settings fields sync
   if (document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'SELECT') {
     $('setShopName').value = shopData.name || '';
     $('setMode').value = mode;
@@ -306,18 +345,16 @@ function renderAdmin() {
     $('setTagline').value = shopData.tagline || '';
   }
 
-  // Stats
-  const histObj = shopData.history?.[TODAY] || {};
-  const histArr = Object.values(histObj).filter(Boolean);
-  const revenue = histArr.filter(t => ['paid','serving','done'].includes(t.status)).reduce((s, t) => s + Number(t.total || 0), 0);
+  const todayArr = Object.values(shopData.history?.[TODAY] || {}).filter(Boolean);
+  const revenue = todayArr.filter(t => ['paid','serving','done'].includes(t.status)).reduce((s, t) => s + Number(t.total || 0), 0);
   $('statServing').textContent = '#' + (shopData.currentToken || 0);
-  $('statTotal').textContent = histArr.length;
+  $('statTotal').textContent = todayArr.length;
   $('statRevenue').textContent = '₹' + revenue;
 
   renderActiveTokens();
   renderMenuItems();
   renderWalkinItems();
-  renderHistory(histArr);
+  renderHistorySection();
 }
 
 function renderActiveTokens() {
@@ -484,7 +521,6 @@ async function createWalkinToken(status) {
   await fbDb.ref(`shops/${SHOP_ID}/tokens/${num}`).set(record);
   await fbDb.ref(`shops/${SHOP_ID}/history/${TODAY}/${num}`).set(record);
 
-  // Show receipt popup
   $('rcShopName').textContent = shopData.name || 'SHOP';
   $('rcDate').textContent = new Date().toLocaleString('en-IN');
   $('rcTokenNum').textContent = '#' + num;
@@ -502,14 +538,69 @@ async function createWalkinToken(status) {
 $('wiCreatePaidBtn').onclick = () => createWalkinToken('paid');
 $('wiCreateUnpaidBtn').onclick = () => createWalkinToken('unpaid');
 
-function renderHistory(arr) {
+// History, Item-wise Summary & CSV Export
+function renderHistorySection() {
+  const arr = Object.values(shopData.history?.[selectedHistDate] || {}).filter(Boolean).sort((a, b) => b.num - a.num);
+  const paidArr = arr.filter(t => ['paid', 'serving', 'done'].includes(t.status));
+  const rev = paidArr.reduce((s, t) => s + Number(t.total || 0), 0);
+
+  const itemCounts = {};
+  let totalItemQty = 0;
+  paidArr.forEach(t => {
+    (t.cart || []).forEach(c => {
+      const q = Number(c.qty || 1);
+      itemCounts[c.name] = (itemCounts[c.name] || 0) + q;
+      totalItemQty += q;
+    });
+  });
+
+  $('hStatTokens').textContent = arr.length;
+  $('hStatRev').textContent = '₹' + rev;
+  $('hStatItems').textContent = totalItemQty;
+
+  const summaryBox = $('histItemSummary');
+  const entries = Object.entries(itemCounts);
+  summaryBox.innerHTML = entries.length
+    ? entries.map(([name, qty]) => `<span class="item-pill">${name}: <b>${qty}</b></span>`).join('')
+    : `<span style="font-size:12px;color:var(--muted)">Ee roju paid item orders levu.</span>`;
+
   const box = $('historyList');
-  if (!arr.length) { box.innerHTML = `<div style="color:var(--muted);font-size:13px;">Today history inka empty ga undi.</div>`; return; }
-  box.innerHTML = arr.sort((a,b) => b.num - a.num).map(t => `<div class="tok-card">
-    <div class="tok-head"><span class="tok-num">#${t.num}</span><span class="tok-status ${t.status}">${t.status}</span></div>
-    <div class="tok-meta"><b>${t.name || 'Customer'}</b> · ₹${t.total || 0} ${t.walkin ? '· 🚶 Walk-in' : ''}</div>
-  </div>`).join('');
+  if (!arr.length) {
+    box.innerHTML = `<div style="color:var(--muted);font-size:13px;padding:8px 0;">${selectedHistDate} naadu history emi ledu.</div>`;
+    return;
+  }
+  box.innerHTML = arr.map(t => {
+    const itemsTxt = (t.cart || []).map(i => `${i.qty}× ${i.name}`).join(', ');
+    const timeStr = t.time ? new Date(t.time).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : '';
+    return `<div class="tok-card">
+      <div class="tok-head"><span class="tok-num">#${t.num}</span><span class="tok-status ${t.status}">${t.status}</span></div>
+      <div class="tok-meta"><b>${t.name || 'Customer'}</b> ${t.phone ? '· ' + t.phone : ''} ${timeStr ? '· ' + timeStr : ''} ${t.walkin ? '· 🚶 Walk-in' : ''}${itemsTxt ? '<br>' + itemsTxt : ''}<br>Total: <b>₹${t.total || 0}</b></div>
+    </div>`;
+  }).join('');
 }
+
+$('exportCsvBtn').onclick = () => {
+  const arr = Object.values(shopData.history?.[selectedHistDate] || {}).filter(Boolean).sort((a, b) => a.num - b.num);
+  if (!arr.length) return toast(`${selectedHistDate} naadu export cheyadaniki data ledu`);
+  const rows = [['Token', 'Time', 'Name', 'Phone', 'Type', 'Status', 'Items', 'Total (INR)']];
+  arr.forEach(t => {
+    const timeStr = t.time ? new Date(t.time).toLocaleTimeString('en-IN') : '';
+    const itemsTxt = (t.cart || []).map(i => `${i.qty}x ${i.name}`).join(' | ');
+    rows.push([
+      t.num, timeStr, t.name || 'Customer', t.phone || '',
+      t.walkin ? 'Walk-in' : 'Online', t.status || '', itemsTxt, Number(t.total || 0)
+    ]);
+  });
+  const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `${SHOP_ID}_${selectedHistDate}_report.csv`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  toast('CSV downloaded!');
+};
 
 $('saveSettingsBtn').onclick = async () => {
   await fbDb.ref(`shops/${SHOP_ID}`).update({
