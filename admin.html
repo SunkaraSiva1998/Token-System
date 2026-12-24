@@ -538,7 +538,7 @@ async function createWalkinToken(status) {
 $('wiCreatePaidBtn').onclick = () => createWalkinToken('paid');
 $('wiCreateUnpaidBtn').onclick = () => createWalkinToken('unpaid');
 
-// History, Item-wise Summary & CSV Export
+// History, Item-wise Summary & CSV Export (WITH SUMMARY TOTALS)
 function renderHistorySection() {
   const arr = Object.values(shopData.history?.[selectedHistDate] || {}).filter(Boolean).sort((a, b) => b.num - a.num);
   const paidArr = arr.filter(t => ['paid', 'serving', 'done'].includes(t.status));
@@ -582,6 +582,22 @@ function renderHistorySection() {
 $('exportCsvBtn').onclick = () => {
   const arr = Object.values(shopData.history?.[selectedHistDate] || {}).filter(Boolean).sort((a, b) => a.num - b.num);
   if (!arr.length) return toast(`${selectedHistDate} naadu export cheyadaniki data ledu`);
+
+  const paidArr = arr.filter(t => ['paid', 'serving', 'done'].includes(t.status));
+  const unpaidArr = arr.filter(t => t.status === 'unpaid');
+  const skippedArr = arr.filter(t => ['skipped', 'expired'].includes(t.status));
+  const grandRevenue = paidArr.reduce((s, t) => s + Number(t.total || 0), 0);
+
+  const itemCounts = {};
+  let totalItemQty = 0;
+  paidArr.forEach(t => {
+    (t.cart || []).forEach(c => {
+      const q = Number(c.qty || 1);
+      itemCounts[c.name] = (itemCounts[c.name] || 0) + q;
+      totalItemQty += q;
+    });
+  });
+
   const rows = [['Token', 'Time', 'Name', 'Phone', 'Type', 'Status', 'Items', 'Total (INR)']];
   arr.forEach(t => {
     const timeStr = t.time ? new Date(t.time).toLocaleTimeString('en-IN') : '';
@@ -591,6 +607,27 @@ $('exportCsvBtn').onclick = () => {
       t.walkin ? 'Walk-in' : 'Online', t.status || '', itemsTxt, Number(t.total || 0)
     ]);
   });
+
+  // Blank row + Summary Section
+  rows.push(['', '', '', '', '', '', '', '']);
+  rows.push(['SUMMARY', 'Date', selectedHistDate, '', '', '', '', '']);
+  rows.push(['Total Tokens', arr.length, '', '', '', '', '', '']);
+  rows.push(['Paid / Serving / Done Tokens', paidArr.length, '', '', '', '', '', '']);
+  rows.push(['Unpaid Tokens', unpaidArr.length, '', '', '', '', '', '']);
+  rows.push(['Skipped / Expired Tokens', skippedArr.length, '', '', '', '', '', '']);
+  rows.push(['Total Paid Items Qty', totalItemQty, '', '', '', '', '', '']);
+  rows.push(['GRAND TOTAL REVENUE (INR)', '', '', '', '', '', '', grandRevenue]);
+
+  // Item-wise breakdown
+  const itemEntries = Object.entries(itemCounts);
+  if (itemEntries.length) {
+    rows.push(['', '', '', '', '', '', '', '']);
+    rows.push(['ITEM-WISE SUMMARY (PAID)', 'Quantity', '', '', '', '', '', '']);
+    itemEntries.forEach(([name, qty]) => {
+      rows.push([name, qty, '', '', '', '', '', '']);
+    });
+  }
+
   const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
   const a = document.createElement('a');
@@ -599,7 +636,7 @@ $('exportCsvBtn').onclick = () => {
   document.body.appendChild(a);
   a.click();
   a.remove();
-  toast('CSV downloaded!');
+  toast('CSV with totals downloaded!');
 };
 
 $('saveSettingsBtn').onclick = async () => {
