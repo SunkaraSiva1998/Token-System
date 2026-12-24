@@ -91,6 +91,9 @@ input:focus, select:focus { border-color: var(--accent); background: #fff; }
 .item-summary-list { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
 .item-pill { background: var(--surface-2); border: 1px solid var(--line); border-radius: 999px; padding: 5px 11px; font-size: 12px; font-weight: 700; }
 
+.banner-preview-box { margin: 8px 0 12px; border: 1.5px dashed var(--line); border-radius: 14px; padding: 10px; background: var(--surface-2); text-align: center; }
+.banner-preview-box img { width: 100%; max-height: 160px; object-fit: cover; border-radius: 10px; display: block; }
+
 .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #0f172a; color: #fff; padding: 10px 18px; border-radius: 999px; font-size: 13px; font-weight: 700; z-index: 999; opacity: 0; pointer-events: none; transition: opacity .2s ease; }
 .toast.show { opacity: 1; }
 
@@ -111,7 +114,7 @@ input:focus, select:focus { border-color: var(--accent); background: #fff; }
 <div class="container">
   <div class="topbar">
     <div>
-      <h1 id="adminShopTitle">Sri Tiffin Center — Admin</h1>
+      <h1 id="adminShopTitle">Admin Panel</h1>
       <div>
         <span class="pill" id="adminModePill">🍽️ Tiffin / Food</span>
         <span class="pill" id="adminSyncPill">Firebase Live</span>
@@ -185,7 +188,7 @@ input:focus, select:focus { border-color: var(--accent); background: #fff; }
         <label>Name<input id="newItemName" placeholder="e.g. Ghee Dosa / Haircut"></label>
         <label>Price (₹)<input id="newItemPrice" type="number" placeholder="60"></label>
       </div>
-      <label>Upload Photo (from Phone / Gallery)<input id="newItemImg" type="file" accept="image/*"></label>
+      <label>Upload Photo (auto-compressed for fast loading)<input id="newItemImg" type="file" accept="image/*"></label>
       <button class="btn btn-accent" id="addItemBtn">+ Add</button>
     </div>
     <div class="card">
@@ -234,11 +237,11 @@ input:focus, select:focus { border-color: var(--accent); background: #fff; }
     </div>
   </div>
 
-  <!-- TAB 6: SETTINGS -->
+  <!-- TAB 6: SETTINGS (Includes Banner Photo Upload, Preview & Remove) -->
   <div id="tab-settings" class="hidden">
     <div class="card">
       <h2>Shop Settings</h2>
-      <label>Shop Name<input id="setShopName" placeholder="e.g. Ram Tiffins"></label>
+      <label>Shop Name<input id="setShopName" placeholder="e.g. Ram Tiffins / Siva Clinic"></label>
       <label>Mode
         <select id="setMode">
           <option value="food">🍽️ Tiffin / Food Counter</option>
@@ -251,7 +254,16 @@ input:focus, select:focus { border-color: var(--accent); background: #fff; }
         <label>Clinic Token Fee (₹)<input id="setTokenFee" type="number" value="200"></label>
       </div>
       <label>Tagline<input id="setTagline" placeholder="Scan chesi Token teeskondi"></label>
-      <button class="btn btn-accent" id="saveSettingsBtn">💾 Save Settings</button>
+
+      <label>Shop Banner Photo (Hero Banner on Customer Page)
+        <input id="setBannerInput" type="file" accept="image/*">
+      </label>
+      <div class="banner-preview-box hidden" id="bannerPreviewBox">
+        <img id="bannerPreviewImg" alt="Banner Preview">
+        <button type="button" class="btn btn-danger" style="margin-top:8px;padding:7px 14px;font-size:12px" id="removeBannerBtn">🗑️ Remove Banner</button>
+      </div>
+
+      <button class="btn btn-accent" style="width:100%;margin-top:6px" id="saveSettingsBtn">💾 Save Settings</button>
     </div>
   </div>
 </div>
@@ -287,7 +299,7 @@ const FIREBASE_CONFIG = {
   appId: "1:111566621019:web:df8a37a698734daf71327e",
   measurementId: "G-VDHRL17313"
 };
-const SHOP_ID = new URLSearchParams(location.search).get('shop') || 'demo_shop';
+const SHOP_ID = (new URLSearchParams(location.search).get('shop') || 'demo_shop').trim();
 const fmtDate = d => {
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, '0');
@@ -299,13 +311,54 @@ const YESTERDAY = (() => { const d = new Date(); d.setDate(d.getDate() - 1); ret
 const $ = id => document.getElementById(id);
 const toast = m => { const t = $('toast'); t.textContent = m; t.classList.add('show'); clearTimeout(window._tt); window._tt = setTimeout(() => t.classList.remove('show'), 2600); };
 
+// Image compression helper (keeps Firebase Free Tier fast & light)
+function compressImage(file, maxW = 900, quality = 0.72) {
+  return new Promise(resolve => {
+    const reader = new FileReader();
+    reader.onload = e => {
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, maxW / img.width);
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/jpeg', quality));
+      };
+      img.onerror = () => resolve(e.target.result);
+      img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+// Smart Auto-Name & Auto-Mode from SHOP_ID (No hardcoded Sri Tiffin Center!)
+function autoNameFromId(id) {
+  return id.replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim()
+    .split(' ').map(w => w ? w[0].toUpperCase() + w.slice(1).toLowerCase() : '').join(' ') || 'My Shop';
+}
+function autoModeFromId(id) {
+  const s = id.toLowerCase();
+  if (/clinic|hospital|doctor|dr\b|dental|med|health|pharma|nursing|lab|diag|eye|ortho|skin|care|physio/.test(s)) return 'clinic';
+  if (/salon|saloon|spa|parlour|parlor|barber|hair|beauty|groom|cut|makeover|unisex|men|ladies|studio/.test(s)) return 'salon';
+  return 'food';
+}
+
+const AUTO_NAME = autoNameFromId(SHOP_ID);
+const AUTO_MODE = autoModeFromId(SHOP_ID);
+
 firebase.initializeApp(FIREBASE_CONFIG);
 const fbDb = firebase.database();
 
-const MODE_LABELS = { food: '🍽️ Tiffin / Food', clinic: '🏥 Clinic', salon: '✂️ Salon' };
-let shopData = { name: 'Sri Tiffin Center', mode: 'food', minWaitMins: 15, tokenFee: 200, currentToken: 0, lastToken: 0, items: {}, tokens: {}, history: {} };
+const MODE_LABELS = { food: '🍽️ Tiffin / Food', clinic: '🏥 Clinic', salon: '✂️ Salon & Spa' };
+let shopData = { name: AUTO_NAME, mode: AUTO_MODE, banner: '', minWaitMins: 15, tokenFee: 200, currentToken: 0, lastToken: 0, items: {}, tokens: {}, history: {} };
 let wiCart = {};
 let selectedHistDate = TODAY;
+
+document.body.setAttribute('data-mode', AUTO_MODE);
+$('adminShopTitle').textContent = `${AUTO_NAME} — Admin`;
+$('adminModePill').textContent = MODE_LABELS[AUTO_MODE] || MODE_LABELS.food;
 
 $('histDatePicker').value = TODAY;
 $('histDatePicker').onchange = () => { selectedHistDate = $('histDatePicker').value || TODAY; renderHistorySection(); };
@@ -331,19 +384,43 @@ function setLinks() {
 }
 setLinks();
 
+function updateBannerPreview() {
+  const b = shopData.banner || '';
+  $('bannerPreviewBox').classList.toggle('hidden', !b);
+  if (b) $('bannerPreviewImg').src = b;
+}
+
+$('setBannerInput').onchange = async e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  toast('Banner upload avuthundi...');
+  const compressed = await compressImage(file, 1000, 0.72);
+  await fbDb.ref(`shops/${SHOP_ID}/banner`).set(compressed);
+  e.target.value = '';
+  toast('Banner photo updated! Customer page lo kanipisthundi.');
+};
+
+$('removeBannerBtn').onclick = async () => {
+  if (!confirm('Banner photo remove cheyala?')) return;
+  await fbDb.ref(`shops/${SHOP_ID}/banner`).set('');
+  toast('Banner removed.');
+};
+
 function renderAdmin() {
-  const mode = shopData.mode || 'food';
+  const mode = shopData.mode || AUTO_MODE;
   document.body.setAttribute('data-mode', mode);
-  $('adminShopTitle').textContent = `${shopData.name || 'Shop'} — Admin`;
+  $('adminShopTitle').textContent = `${shopData.name || AUTO_NAME} — Admin`;
   $('adminModePill').textContent = MODE_LABELS[mode] || MODE_LABELS.food;
 
   if (document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'SELECT') {
-    $('setShopName').value = shopData.name || '';
+    $('setShopName').value = shopData.name || AUTO_NAME;
     $('setMode').value = mode;
     $('setWaitMins').value = shopData.minWaitMins || 15;
     $('setTokenFee').value = shopData.tokenFee ?? 200;
     $('setTagline').value = shopData.tagline || '';
   }
+
+  updateBannerPreview();
 
   const todayArr = Object.values(shopData.history?.[TODAY] || {}).filter(Boolean);
   const revenue = todayArr.filter(t => ['paid','serving','done'].includes(t.status)).reduce((s, t) => s + Number(t.total || 0), 0);
@@ -424,7 +501,7 @@ $('resetDayBtn').onclick = async () => {
   toast('Day reset ayyindi!');
 };
 
-// Menu & Stock
+// Menu & Stock (with auto-compressed photo upload)
 $('addItemBtn').onclick = async () => {
   const name = $('newItemName').value.trim();
   const price = Number($('newItemPrice').value || 0);
@@ -432,11 +509,7 @@ $('addItemBtn').onclick = async () => {
   const file = $('newItemImg').files[0];
   let imgData = '';
   if (file) {
-    imgData = await new Promise(res => {
-      const r = new FileReader();
-      r.onload = () => res(r.result);
-      r.readAsDataURL(file);
-    });
+    imgData = await compressImage(file, 400, 0.72);
   }
   const id = 'item_' + Date.now();
   await fbDb.ref(`shops/${SHOP_ID}/items/${id}`).set({ name, price, img: imgData, inStock: true });
@@ -448,10 +521,11 @@ function renderMenuItems() {
   const items = Object.entries(shopData.items || {});
   const box = $('menuItemsList');
   if (!items.length) { box.innerHTML = `<div style="color:var(--muted);font-size:13px;">Items emi levu.</div>`; return; }
+  const fallbackEmoji = shopData.mode === 'salon' ? '✂️' : (shopData.mode === 'clinic' ? '🏥' : '🍽️');
   box.innerHTML = items.map(([id, it]) => {
     const inStock = it.inStock !== false;
     return `<div class="menu-row">
-      ${it.img ? `<img class="menu-thumb" src="${it.img}">` : `<div class="menu-thumb">🍽️</div>`}
+      ${it.img ? `<img class="menu-thumb" src="${it.img}">` : `<div class="menu-thumb">${fallbackEmoji}</div>`}
       <div class="menu-info"><b>${it.name}</b><span>₹${it.price}</span></div>
       <button class="btn ${inStock ? 'btn-ok' : 'btn-danger'}" style="padding:7px 10px;font-size:11.5px" onclick="toggleStock('${id}', ${!inStock})">${inStock ? 'In Stock' : 'Sold Out'}</button>
       <button class="btn btn-soft" style="padding:7px 9px;font-size:11.5px" onclick="deleteItem('${id}')">🗑️</button>
@@ -521,7 +595,7 @@ async function createWalkinToken(status) {
   await fbDb.ref(`shops/${SHOP_ID}/tokens/${num}`).set(record);
   await fbDb.ref(`shops/${SHOP_ID}/history/${TODAY}/${num}`).set(record);
 
-  $('rcShopName').textContent = shopData.name || 'SHOP';
+  $('rcShopName').textContent = shopData.name || AUTO_NAME;
   $('rcDate').textContent = new Date().toLocaleString('en-IN');
   $('rcTokenNum').textContent = '#' + num;
   $('rcCustName').textContent = `${name} (${status.toUpperCase()})`;
@@ -608,7 +682,6 @@ $('exportCsvBtn').onclick = () => {
     ]);
   });
 
-  // Blank row + Summary Section
   rows.push(['', '', '', '', '', '', '', '']);
   rows.push(['SUMMARY', 'Date', selectedHistDate, '', '', '', '', '']);
   rows.push(['Total Tokens', arr.length, '', '', '', '', '', '']);
@@ -618,7 +691,6 @@ $('exportCsvBtn').onclick = () => {
   rows.push(['Total Paid Items Qty', totalItemQty, '', '', '', '', '', '']);
   rows.push(['GRAND TOTAL REVENUE (INR)', '', '', '', '', '', '', grandRevenue]);
 
-  // Item-wise breakdown
   const itemEntries = Object.entries(itemCounts);
   if (itemEntries.length) {
     rows.push(['', '', '', '', '', '', '', '']);
@@ -641,7 +713,7 @@ $('exportCsvBtn').onclick = () => {
 
 $('saveSettingsBtn').onclick = async () => {
   await fbDb.ref(`shops/${SHOP_ID}`).update({
-    name: $('setShopName').value.trim() || 'My Shop',
+    name: $('setShopName').value.trim() || AUTO_NAME,
     mode: $('setMode').value,
     minWaitMins: Number($('setWaitMins').value || 15),
     tokenFee: Number($('setTokenFee').value || 200),
