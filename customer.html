@@ -304,4 +304,306 @@ let currentTokenTime = 0, currentTokenTotal = 0;
 function formatTimer(ms) {
   if (ms <= 0) return '00:00';
   const totalSec = Math.floor(ms / 1000);
-  return `${String(Math.floor(totalSec / 60)).padStart(2, '0')}:${String(totalSec % 60).padStart(2, 
+  return `${String(Math.floor(totalSec / 60)).padStart(2, '0')}:${String(totalSec % 60).padStart(2, '0')}`;
+}
+
+function tickCountdown() {
+  const modal = $('payWaitModal');
+  if (!activeTokenNum || $('tokenView').classList.contains('hidden')) {
+    modal.classList.remove('show');
+    return;
+  }
+  const alertEl = $('foodPayAlert');
+  if (shopData.mode === 'food' && currentTokenStatus === 'unpaid' && currentTokenTime) {
+    const payRem = (currentTokenTime + 15 * 60000) - Date.now();
+    if (payRem > 0) {
+      alertEl.classList.remove('hidden');
+      alertEl.classList.toggle('urgent', payRem <= 5 * 60000);
+      alertEl.textContent = `⚠️ Counter daggara pay cheyandi! Time left: ${formatTimer(payRem)} (15 mins daatithe token expire avuthundi)`;
+      $('payWaitMsg').textContent = `Counter lo ₹${currentTokenTotal || 0} payment cheyandi`;
+      $('payWaitTimer').textContent = `Time left: ${formatTimer(payRem)}`;
+      modal.classList.add('show');
+    } else {
+      alertEl.classList.remove('hidden');
+      alertEl.classList.add('urgent');
+      alertEl.textContent = '❌ 15 mins daatipoyindi — unpaid token expire ayyindi.';
+      modal.classList.remove('show');
+    }
+  } else {
+    alertEl.classList.add('hidden');
+    modal.classList.remove('show');
+  }
+  if (currentTokenStatus === 'done') {
+    $('countdownDisplay').textContent = 'DONE ✅'; $('timerBox').classList.add('ready'); return;
+  }
+  if (currentTokenStatus === 'skipped' || currentTokenStatus === 'expired') {
+    $('countdownDisplay').textContent = currentTokenStatus.toUpperCase(); $('timerBox').classList.remove('ready'); return;
+  }
+  const rem = currentTargetTime - Date.now();
+  const txt = rem > 0 ? formatTimer(rem) : 'Ready!';
+  $('countdownDisplay').textContent = txt;
+  $('timerBox').classList.toggle('ready', rem <= 0);
+  if (rem <= 0 && !alertedReady) {
+    alertedReady = true;
+    if (navigator.vibrate) navigator.vibrate([250, 120, 250]);
+    toast('🔔 Mee wait time poorthi ayyindi! Counter daggara check cheyandi.');
+  }
+}
+setInterval(tickCountdown, 1000);
+
+async function issueToken(payload) {
+  const now = Date.now();
+  const waitMs = Math.max(1, Number(shopData.minWaitMins || 15)) * 60000;
+  const targetTime = now + waitMs;
+  if (USE_FB) {
+    const res = await fbDb.ref(`shops/${SHOP_ID}/lastToken`).transaction(curr => (curr || 0) + 1);
+    const num = res.snapshot.val();
+    const record = { ...payload, num, time: now, targetTime };
+    await fbDb.ref(`shops/${SHOP_ID}/tokens/${num}`).set(record);
+    await fbDb.ref(`shops/${SHOP_ID}/history/${TODAY}/${num}`).set(record);
+    return num;
+  } else {
+    const d = readDemo(); const num = (d.lastToken || 0) + 1; d.lastToken = num;
+    d.tokens = d.tokens || {}; d.history = d.history || {}; d.history[TODAY] = d.history[TODAY] || {};
+    const record = { ...payload, num, time: now, targetTime };
+    d.tokens[num] = record; d.history[TODAY][num] = record;
+    writeDemo(d); return num;
+  }
+}
+
+function renderApp(data) {
+  shopData = { ...DEFAULT_SHOP, ...data };
+  const mode = shopData.mode || 'food';
+  document.body.setAttribute('data-mode', mode);
+  document.title = `${shopData.name || 'Live Token'} — ${mode === 'clinic' ? 'Patient Queue' : 'Live Token'}`;
+  $('modeBadge').textContent = MODE_LABELS[mode] || MODE_LABELS.food;
+  $('shopName').textContent = shopData.name || 'Live Queue';
+  $('shopTagline').textContent = shopData.tagline || '';
+  $('tokenShopLabel').textContent = (shopData.name || 'LIVE QUEUE').toUpperCase() + ' · YOUR TOKEN';
+  $('minWaitTop').textContent = `${shopData.minWaitMins || 15}m`;
+  $('unpaidRuleNote').textContent = mode === 'food'
+    ? 'ℹ️ Rule: 1 device = 1 active token. Counter daggara 15 mins lo pay cheyakapothe token expire avuthundi.'
+    : 'ℹ️ Rule: 1 device = 1 active token. Turn miss kakunda live status chusukondi.';
+
+  const hasBanner = Boolean(shopData.banner);
+  $('hero').classList.toggle('has-banner', hasBanner);
+  $('heroBanner').classList.toggle('hidden', !hasBanner);
+  if (hasBanner && $('heroBanner').src !== shopData.banner) $('heroBanner').src = shopData.banner;
+
+  const cur = Number(shopData.currentToken || 0);
+  $('nowServingTop').textContent = '#' + cur;
+  const isClinic = mode === 'clinic';
+  const cFee = Number(shopData.tokenFee ?? 0);
+  $('menuCard').classList.toggle('hidden', isClinic);
+  $('quickTokenBtn').classList.toggle('hidden', !isClinic);
+  $('clinicFeeBanner').classList.toggle('hidden', !isClinic);
+  $('clinicFeeText').textContent = cFee > 0 ? `₹${cFee}` : 'Free';
+  $('quickTokenBtn').textContent = cFee > 0 ? `Get Token (₹${cFee}) →` : 'Get Token Now →';
+  $('menuTitle').textContent = mode === 'salon' ? 'Select Services' : 'Select Items';
+  if (!isClinic) renderMenu();
+  updateCartBar();
+
+  const tok = shopData.tokens?.[activeTokenNum] || shopData.history?.[TODAY]?.[activeTokenNum];
+  if (activeTokenNum && tok) {
+    if (mode === 'food' && tok.status === 'unpaid' && (Date.now() - tok.time > 15 * 60000)) {
+      tok.status = 'expired';
+      if (USE_FB) { fbDb.ref(`shops/${SHOP_ID}/tokens/${tok.num}/status`).set('expired'); fbDb.ref(`shops/${SHOP_ID}/history/${TODAY}/${tok.num}/status`).set('expired'); }
+    }
+    showTokenView(tok, cur);
+  }
+}
+
+function renderMenu() {
+  const host = $('menuList'); host.textContent = '';
+  Object.entries(shopData.items || {}).forEach(([id, item]) => {
+    const qty = cart[id] || 0, inStock = item.inStock !== false;
+    const row = document.createElement('div');
+    row.className = 'item' + (!inStock ? ' soldout' : '') + (qty > 0 ? ' selected' : '');
+    const thumb = item.img ? `<img class="thumb" src="${item.img}" alt="${item.name}">` : `<div class="thumb">${item.emoji || (shopData.mode === 'salon' ? '✂️' : '🍽️')}</div>`;
+    row.innerHTML = `${thumb}<div class="item-info"><p class="item-name">${item.name}</p><div class="item-price">₹${item.price}</div>${!inStock ? '<span class="sold-tag">SOLD OUT</span>' : ''}</div>`;
+    const ctl = document.createElement('div'); ctl.className = 'qty-box';
+    if (!inStock) { const b = document.createElement('button'); b.className = 'btn-add'; b.textContent = 'Out'; b.disabled = true; ctl.append(b); }
+    else if (qty === 0) { const b = document.createElement('button'); b.className = 'btn-add'; b.textContent = '+ Add'; b.onclick = () => { cart[id] = 1; renderMenu(); updateCartBar(); }; ctl.append(b); }
+    else {
+      const m = document.createElement('button'); m.className = 'btn-qty'; m.textContent = '−'; m.onclick = () => { cart[id]--; if (cart[id] <= 0) delete cart[id]; renderMenu(); updateCartBar(); };
+      const q = document.createElement('strong'); q.textContent = qty;
+      const p = document.createElement('button'); p.className = 'btn-qty'; p.textContent = '+'; p.onclick = () => { cart[id]++; renderMenu(); updateCartBar(); };
+      ctl.append(m, q, p);
+    }
+    row.append(ctl); host.append(row);
+  });
+}
+
+function getCartDetails() {
+  const items = shopData.items || {}; let total = 0, count = 0, list = [];
+  Object.entries(cart).forEach(([id, qty]) => { const it = items[id]; if (it && it.inStock !== false) { total += it.price * qty; count += qty; list.push({ id, name: it.name, price: it.price, qty }); } });
+  return { total, count, list };
+}
+function updateCartBar() {
+  const { total, count } = getCartDetails();
+  $('cartCountBadge').textContent = `${count} selected`;
+  $('cartBar').classList.toggle('hidden', shopData.mode === 'clinic' || count === 0 || !$('tokenView').classList.contains('hidden'));
+  $('barItems').textContent = `${count} item${count === 1 ? '' : 's'}`; $('barTotal').textContent = total;
+}
+
+async function handleGenerate(isClinic) {
+  if (activeTokenNum && !['done', 'skipped', 'expired'].includes(currentTokenStatus)) {
+    toast('Mee device lo already active token undi!'); return;
+  }
+  const name = $('custName').value.trim(), phone = $('custPhone').value.replace(/\D/g, '');
+  if (!name) { toast('Mee peru enter cheyandi'); $('custName').focus(); return; }
+  const { total, count, list } = getCartDetails();
+  if (!isClinic && count === 0) { toast('Minimum 1 item select cheyandi'); return; }
+  const cFee = Number(shopData.tokenFee ?? 0);
+  const num = await issueToken({ name, phone, cart: isClinic ? [] : list, total: isClinic ? cFee : total, status: shopData.mode === 'food' ? 'unpaid' : 'waiting' });
+  activeTokenNum = num; localStorage.setItem(`my_token_${SHOP_ID}_${TODAY}`, String(num));
+  alertedNear = false; alertedReady = false; cart = {};
+  toast(`Token #${num} generated!`); if (!USE_FB) renderApp(readDemo());
+}
+$('generateTokenBtn').onclick = () => handleGenerate(false);
+$('quickTokenBtn').onclick = () => handleGenerate(true);
+$('newTokenBtn').onclick = () => {
+  activeTokenNum = 0; currentTokenStatus = ''; lastSeenStatus = '';
+  localStorage.removeItem(`my_token_${SHOP_ID}_${TODAY}`);
+  $('tokenView').classList.add('hidden'); $('orderView').classList.remove('hidden'); updateCartBar();
+};
+
+function showTokenView(tok, cur) {
+  $('orderView').classList.add('hidden'); $('cartBar').classList.add('hidden'); $('tokenView').classList.remove('hidden');
+  $('stickyNowNum').textContent = '#' + cur; $('myTokenNum').textContent = '#' + tok.num;
+  currentTargetTime = tok.targetTime || (tok.time + (shopData.minWaitMins || 15) * 60000);
+  currentTokenTime = tok.time || Date.now();
+  currentTokenTotal = Number(tok.total || 0);
+  currentTokenStatus = tok.status;
+  tickCountdown();
+
+  const ahead = Math.max(0, tok.num - cur - 1);
+  $('aheadCount').textContent = tok.num <= cur ? '0' : ahead;
+  $('myTokenTotalWrap').classList.remove('hidden');
+  const labelPrefix = shopData.mode === 'clinic' ? 'Token Fee: ' : 'Total: ';
+  $('myTokenTotalWrap').innerHTML = `${labelPrefix}<span id="myTokenTotal">${tok.total > 0 ? '₹' + tok.total : 'Free'}</span>`;
+
+  const isClinicMode = shopData.mode === 'clinic';
+  const st = $('myTokenStatus');
+  const map = {
+    unpaid: isClinicMode ? 'Pending Fee' : 'Pay at Counter',
+    paid: 'Payment Confirmed ✅',
+    waiting: 'In Queue',
+    serving: isClinicMode ? 'DOCTOR CALLING 🔔' : 'NOW SERVING 🔔',
+    done: isClinicMode ? 'Visit Finished ✅' : 'Completed ✅',
+    skipped: 'Skipped',
+    expired: 'Expired (Unpaid 15m)'
+  };
+  st.textContent = map[tok.status] || tok.status;
+  st.className = 'status-pill ' + tok.status;
+
+  $('st1Txt').textContent = isClinicMode ? 'Token Issued' : 'Token Booked';
+  $('st2Txt').textContent = isClinicMode ? 'Fee Paid' : 'Paid';
+  $('st3Txt').textContent = isClinicMode ? 'Doctor Call' : 'Called';
+  $('st4Txt').textContent = isClinicMode ? 'Visit Done' : 'Finished';
+
+  const stepMap = { unpaid: 1, waiting: 1, paid: 2, serving: 3, done: 4 };
+  const curStep = stepMap[tok.status] || 1;
+  const isBad = tok.status === 'skipped' || tok.status === 'expired';
+  [1, 2, 3, 4].forEach(i => {
+    const el = $('st' + i);
+    el.classList.remove('done', 'active');
+    if (isBad) return;
+    if (i < curStep || (i === 4 && tok.status === 'done')) el.classList.add('done');
+    else if (i === curStep) el.classList.add('active');
+  });
+
+  if (lastSeenStatus && lastSeenStatus !== tok.status) {
+    if (navigator.vibrate) navigator.vibrate([180, 90, 180]);
+    if (tok.status === 'paid') toast('✅ Mee payment confirm ayyindi!');
+    else if (tok.status === 'serving') toast(isClinicMode ? '🔔 Doctor garu mee token pilusthunnaru!' : '🔔 Mee token pilicharu! Counter daggara ki randi.');
+    else if (tok.status === 'done') toast(isClinicMode ? '✅ Mee visit finish ayyindi. Thank you!' : '✅ Mee token finish ayyindi. Thank you!');
+  }
+  lastSeenStatus = tok.status;
+
+  const isFinished = ['done', 'skipped', 'expired'].includes(tok.status);
+  $('newTokenBtn').classList.toggle('hidden', !isFinished);
+  $('lockHint').classList.toggle('hidden', isFinished);
+
+  if (tok.cart && tok.cart.length) {
+    $('myCartSummary').classList.remove('hidden');
+    $('myCartSummary').innerHTML = tok.cart.map(c => `<div class="summary-row"><span>${c.qty}× ${c.name}</span><b>₹${c.price * c.qty}</b></div>`).join('');
+  } else $('myCartSummary').classList.add('hidden');
+
+  if (!alertedNear && (tok.num - cur <= 2 && tok.num >= cur) && !isFinished) {
+    alertedNear = true; if (navigator.vibrate) navigator.vibrate([200, 100, 200]); toast('🔔 Mee turn degarlo undi!');
+  }
+}
+
+document.querySelectorAll('.tab-btn').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.tab-btn').forEach(x => x.classList.toggle('active', x === b));
+  $('tabTtt').classList.toggle('hidden', b.dataset.tab !== 'ttt'); $('tabTrivia').classList.toggle('hidden', b.dataset.tab !== 'trivia');
+});
+let board = Array(9).fill(''), gameOver = false, scW = 0, scL = 0, scD = 0;
+const WINS = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+function checkWin(b) { for (const [a,c,d] of WINS) if (b[a] && b[a] === b[c] && b[a] === b[d]) return b[a]; return b.includes('') ? null : 'draw'; }
+function findMove(sym) {
+  for (const [a,c,d] of WINS) {
+    const line = [board[a], board[c], board[d]];
+    if (line.filter(x => x === sym).length === 2 && line.includes('')) {
+      return [a,c,d][line.indexOf('')];
+    }
+  }
+  return -1;
+}
+function smartBotMove() {
+  const empty = board.map((x, idx) => x ? null : idx).filter(x => x !== null);
+  if (!empty.length) return -1;
+  const winIdx = findMove('O');
+  if (winIdx !== -1 && Math.random() < 0.85) return winIdx;
+  const blkIdx = findMove('X');
+  if (blkIdx !== -1 && Math.random() < 0.70) return blkIdx;
+  if (!board[4] && Math.random() < 0.60) return 4;
+  return empty[Math.floor(Math.random() * empty.length)];
+}
+function renderTtt() {
+  const g = $('tttGrid'); g.textContent = '';
+  board.forEach((v, i) => {
+    const c = document.createElement('button');
+    c.className = 'ttt-cell' + (v ? ' ' + v.toLowerCase() : ''); c.textContent = v;
+    c.onclick = () => {
+      if (v || gameOver) return;
+      board[i] = 'X';
+      let w = checkWin(board);
+      if (!w) {
+        const bm = smartBotMove();
+        if (bm !== -1) board[bm] = 'O';
+        w = checkWin(board);
+      }
+      if (w) {
+        gameOver = true;
+        if (w === 'X') { scW++; $('scWin').textContent = scW; $('tttStatus').textContent = 'You Win! 🎉'; }
+        else if (w === 'O') { scL++; $('scLose').textContent = scL; $('tttStatus').textContent = 'Bot Wins! 😎 Try again'; }
+        else { scD++; $('scDraw').textContent = scD; $('tttStatus').textContent = "It's a Draw! 🤝"; }
+      }
+      renderTtt();
+    }; g.append(c);
+  });
+}
+$('tttReset').onclick = () => { board = Array(9).fill(''); gameOver = false; $('tttStatus').textContent = 'Your turn (X) — Smart Bot'; renderTtt(); };
+renderTtt();
+
+let factIdx = 0; $('nextTriviaBtn').onclick = () => { const l = FACTS[shopData.mode] || FACTS.food; $('triviaText').textContent = l[factIdx++ % l.length]; }; $('nextTriviaBtn').click();
+
+async function loadShopOnce() {
+  try {
+    const res = await fetch(`${FIREBASE_CONFIG.databaseURL}/shops/${SHOP_ID}.json`);
+    const data = await res.json();
+    if (data && data.name) renderApp(data);
+  } catch (e) { console.log('REST fallback error:', e); }
+}
+
+if (USE_FB) {
+  loadShopOnce();
+  fbDb.ref(`shops/${SHOP_ID}`).on('value', s => { if (s.val()) renderApp(s.val()); });
+} else {
+  renderApp(readDemo()); setInterval(() => renderApp(readDemo()), 1500);
+}
+</script>
+</body>
+</html>
