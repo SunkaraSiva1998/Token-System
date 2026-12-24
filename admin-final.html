@@ -1,0 +1,732 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Admin Panel — Live Token System</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #f1f5f9; --surface: #ffffff; --surface-2: #f8fafc; --text: #0f172a; --muted: #64748b;
+  --line: #e2e8f0; --accent: #ff6b00; --accent-2: #e11d48; --accent-soft: #fff7ed;
+  --ok: #10b981; --warn: #f59e0b; --danger: #ef4444; --radius: 18px;
+  --shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+}
+[data-mode="clinic"] { --accent: #2563eb; --accent-2: #0d9488; --accent-soft: #eff6ff; }
+[data-mode="salon"] { --accent: #7c3aed; --accent-2: #db2777; --accent-soft: #f5f3ff; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+body { margin: 0; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; background: var(--bg); color: var(--text); padding-bottom: 60px; }
+.container { max-width: 680px; margin: 0 auto; padding: 14px; }
+.hidden { display: none !important; }
+
+.topbar {
+  background: #0f172a; color: #fff; border-radius: 20px; padding: 16px 18px;
+  display: flex; justify-content: space-between; align-items: center; gap: 10px; box-shadow: var(--shadow);
+}
+.topbar h1 { margin: 0; font-size: 19px; font-weight: 800; }
+.pill { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700; background: rgba(255,255,255,0.16); padding: 3px 9px; border-radius: 999px; margin-top: 4px; margin-right: 4px; }
+.btn-top { background: #fff; color: #0f172a; border: 0; padding: 8px 12px; border-radius: 10px; font-weight: 800; font-size: 12px; cursor: pointer; text-decoration: none; white-space: nowrap; }
+
+.nav-tabs { display: flex; gap: 6px; overflow-x: auto; padding: 12px 2px 6px; scrollbar-width: none; }
+.nav-tabs::-webkit-scrollbar { display: none; }
+.nav-tab {
+  border: 1px solid var(--line); background: var(--surface); color: var(--muted);
+  padding: 9px 14px; border-radius: 999px; font-weight: 800; font-size: 12.5px; cursor: pointer; white-space: nowrap;
+}
+.nav-tab.active { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #fff; border-color: transparent; }
+
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 10px; }
+.stat { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 12px; text-align: center; box-shadow: var(--shadow); }
+.stat small { display: block; font-size: 10px; font-weight: 700; color: var(--muted); text-transform: uppercase; }
+.stat strong { font-size: 24px; font-weight: 800; color: var(--accent); font-variant-numeric: tabular-nums; }
+
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin-top: 12px; box-shadow: var(--shadow); }
+.card h2 { margin: 0 0 12px; font-size: 15.5px; font-weight: 800; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+.actions-row { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 8px; }
+.btn { border: 0; padding: 11px 12px; border-radius: 12px; font-weight: 800; font-size: 13px; cursor: pointer; font-family: inherit; }
+.btn-ok { background: var(--ok); color: #fff; }
+.btn-warn { background: var(--warn); color: #fff; }
+.btn-danger { background: var(--danger); color: #fff; }
+.btn-accent { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #fff; }
+.btn-soft { background: var(--surface-2); color: var(--text); border: 1px solid var(--line); }
+
+.tok-list { display: flex; flex-direction: column; gap: 10px; }
+.tok-card { border: 1px solid var(--line); border-radius: 14px; padding: 12px; background: var(--surface-2); }
+.tok-card.serving { border: 2px solid var(--ok); background: #ecfdf5; }
+.tok-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.tok-num { font-size: 22px; font-weight: 800; color: var(--accent); }
+.tok-status { font-size: 10px; font-weight: 800; text-transform: uppercase; padding: 3px 8px; border-radius: 999px; background: #e2e8f0; color: #334155; }
+.tok-status.unpaid { background: #fef3c7; color: #92400e; }
+.tok-status.paid, .tok-status.serving, .tok-status.done { background: #d1fae5; color: #065f46; }
+.tok-status.skipped, .tok-status.expired { background: #fee2e2; color: #991b1b; }
+.tok-meta { font-size: 13px; margin: 6px 0; color: var(--text); }
+.tok-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.tok-btns .btn { padding: 7px 11px; font-size: 12px; border-radius: 9px; }
+
+label { display: block; font-size: 12px; font-weight: 700; color: var(--muted); margin-bottom: 10px; }
+input, select { width: 100%; margin-top: 5px; padding: 11px 12px; font-size: 14px; font-family: inherit; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); outline: none; }
+input:focus, select:focus { border-color: var(--accent); background: #fff; }
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+.menu-row { display: flex; align-items: center; gap: 10px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; margin-bottom: 8px; background: var(--surface-2); }
+.menu-thumb { width: 48px; height: 48px; border-radius: 10px; object-fit: cover; background: #e2e8f0; display: grid; place-items: center; font-size: 20px; flex-shrink: 0; }
+.menu-info { flex: 1; min-width: 0; }
+.menu-info b { display: block; font-size: 14px; }
+.menu-info span { font-size: 12px; color: var(--accent); font-weight: 700; }
+
+.walkin-item { display: flex; justify-content: space-between; align-items: center; padding: 9px 10px; border: 1px solid var(--line); border-radius: 12px; margin-bottom: 7px; background: var(--surface-2); }
+.qty-ctl { display: flex; align-items: center; gap: 8px; }
+.qty-btn { width: 30px; height: 30px; border-radius: 9px; border: 1px solid var(--line); background: #fff; font-size: 16px; font-weight: 800; cursor: pointer; }
+
+.qr-box { text-align: center; padding: 14px; background: var(--surface-2); border-radius: 14px; border: 1px dashed var(--line); }
+.qr-box img { max-width: 220px; border-radius: 12px; background: #fff; padding: 10px; }
+.url-copy { font-size: 12px; word-break: break-all; background: #fff; padding: 10px; border-radius: 10px; border: 1px solid var(--line); margin: 10px 0; font-family: monospace; }
+
+.hist-summary-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+.hist-chip { background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent); border-radius: 12px; padding: 10px 8px; text-align: center; }
+.hist-chip small { display: block; font-size: 10px; font-weight: 700; color: var(--muted); text-transform: uppercase; }
+.hist-chip strong { font-size: 18px; font-weight: 800; color: var(--accent); }
+.item-summary-list { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.item-pill { background: var(--surface-2); border: 1px solid var(--line); border-radius: 999px; padding: 5px 11px; font-size: 12px; font-weight: 700; }
+
+.banner-preview-box { margin: 8px 0 12px; border: 1.5px dashed var(--line); border-radius: 14px; padding: 10px; background: var(--surface-2); text-align: center; }
+.banner-preview-box img { width: 100%; max-height: 160px; object-fit: cover; border-radius: 10px; display: block; }
+
+.toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #0f172a; color: #fff; padding: 10px 18px; border-radius: 999px; font-size: 13px; font-weight: 700; z-index: 999; opacity: 0; pointer-events: none; transition: opacity .2s ease; }
+.toast.show { opacity: 1; }
+
+/* Walk-in Receipt Modal */
+.modal { display: none; position: fixed; inset: 0; background: rgba(15,23,42,0.75); z-index: 1000; align-items: center; justify-content: center; padding: 16px; backdrop-filter: blur(3px); }
+.modal.show { display: flex; }
+.modal-card { background: #fff; border-radius: 20px; padding: 22px; max-width: 340px; width: 100%; text-align: center; box-shadow: 0 20px 50px rgba(0,0,0,0.3); }
+.receipt-num { font-size: 54px; font-weight: 800; color: var(--accent); margin: 6px 0; line-height: 1; }
+@media print {
+  body * { visibility: hidden; }
+  #printArea, #printArea * { visibility: visible; }
+  #printArea { position: fixed; left: 0; top: 0; width: 100%; text-align: center; padding: 16px; }
+  .no-print { display: none !important; }
+}
+</style>
+</head>
+<body data-mode="food">
+<div class="container">
+  <div class="topbar">
+    <div>
+      <h1 id="adminShopTitle">Admin Panel</h1>
+      <div>
+        <span class="pill" id="adminModePill">🍽️ Tiffin / Food</span>
+        <span class="pill" id="adminSyncPill">Firebase Live</span>
+      </div>
+    </div>
+    <a class="btn-top" id="openCustomerLink" target="_blank">↗ Customer</a>
+  </div>
+
+  <div class="nav-tabs">
+    <button class="nav-tab active" data-tab="queue">Live Queue</button>
+    <button class="nav-tab" data-tab="walkin">➕ Walk-in Token</button>
+    <button class="nav-tab" data-tab="menu">Menu & Stock</button>
+    <button class="nav-tab" data-tab="qr">Link & QR Code</button>
+    <button class="nav-tab" data-tab="history">History & CSV</button>
+    <button class="nav-tab" data-tab="settings">Settings</button>
+  </div>
+
+  <div class="stats">
+    <div class="stat"><small>Now Serving</small><strong id="statServing">#0</strong></div>
+    <div class="stat"><small>Total Today</small><strong id="statTotal">0</strong></div>
+    <div class="stat"><small>Today Revenue</small><strong id="statRevenue">₹0</strong></div>
+  </div>
+
+  <!-- TAB 1: LIVE QUEUE -->
+  <div id="tab-queue">
+    <div class="card">
+      <div class="actions-row">
+        <button class="btn btn-ok" id="callNextBtn">▶ Call Next Token</button>
+        <button class="btn btn-warn" id="skipBtn">Skip</button>
+        <button class="btn btn-danger" id="resetDayBtn">Reset Day</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Active Tokens <button class="btn btn-soft" style="padding:5px 10px;font-size:11.5px" onclick="switchTab('walkin')">+ Walk-in</button></h2>
+      <div class="tok-list" id="activeTokensList"></div>
+    </div>
+  </div>
+
+  <!-- TAB 2: WALK-IN / MANUAL TOKEN -->
+  <div id="tab-walkin" class="hidden">
+    <div class="card">
+      <h2>➕ Walk-in / Manual Token</h2>
+      <p style="font-size:12.5px;color:var(--muted);margin:-6px 0 12px;">Phone leni customers, peddhavaallu, leda counter daggara direct order chese vaalla kosam 1-click token.</p>
+      <div class="grid-2">
+        <label>Customer Name (optional)<input id="wiName" placeholder="e.g. Walk-in / Raju"></label>
+        <label>Phone (optional)<input id="wiPhone" placeholder="Optional" inputmode="numeric" maxlength="10"></label>
+      </div>
+      <div id="wiItemsWrap">
+        <div style="font-size:12px;font-weight:700;color:var(--muted);margin:6px 0 8px;">Select Items:</div>
+        <div id="wiItemsList"></div>
+      </div>
+      <div id="wiClinicFee" class="hidden" style="background:var(--accent-soft);padding:10px 12px;border-radius:12px;font-weight:800;color:var(--accent);margin:8px 0;">
+        Token Fee: <span id="wiClinicFeeAmt">₹200</span>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;background:var(--surface-2);border-radius:12px;margin:10px 0;font-weight:800;">
+        <span>Total Amount:</span>
+        <span style="font-size:18px;color:var(--accent)">₹<span id="wiTotal">0</span></span>
+      </div>
+      <div class="grid-2">
+        <button class="btn btn-ok" id="wiCreatePaidBtn">✅ Create Paid Token</button>
+        <button class="btn btn-warn" id="wiCreateUnpaidBtn">⏳ Create Unpaid</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 3: MENU & STOCK -->
+  <div id="tab-menu" class="hidden">
+    <div class="card">
+      <h2>Add New Menu Item</h2>
+      <div class="grid-2">
+        <label>Name<input id="newItemName" placeholder="e.g. Ghee Dosa / Haircut"></label>
+        <label>Price (₹)<input id="newItemPrice" type="number" placeholder="60"></label>
+      </div>
+      <label>Upload Photo (auto-compressed for fast loading)<input id="newItemImg" type="file" accept="image/*"></label>
+      <button class="btn btn-accent" id="addItemBtn">+ Add</button>
+    </div>
+    <div class="card">
+      <h2>One-Tap Stock / Availability Toggle</h2>
+      <div id="menuItemsList"></div>
+    </div>
+  </div>
+
+  <!-- TAB 4: LINK & QR CODE -->
+  <div id="tab-qr" class="hidden">
+    <div class="card qr-box">
+      <h2 style="justify-content:center">Customer Scan QR Code</h2>
+      <img id="qrImg" alt="QR Code">
+      <div class="url-copy" id="custUrlText"></div>
+      <button class="btn btn-accent" id="copyCustUrlBtn">📋 Copy Customer Link</button>
+      <div class="url-copy" id="tvUrlText" style="margin-top:14px"></div>
+      <button class="btn btn-soft" id="copyTvUrlBtn">📺 Copy TV Display Link</button>
+    </div>
+  </div>
+
+  <!-- TAB 5: HISTORY, DATE PICKER, ITEM SUMMARY & CSV EXPORT -->
+  <div id="tab-history" class="hidden">
+    <div class="card">
+      <h2>
+        <span>History & Reports</span>
+        <button class="btn btn-ok" style="padding:7px 12px;font-size:12px" id="exportCsvBtn">📥 Export CSV</button>
+      </h2>
+      <div class="grid-2" style="margin-bottom:10px;align-items:end">
+        <label style="margin:0">Select Date<input type="date" id="histDatePicker"></label>
+        <div style="display:flex;gap:6px">
+          <button class="btn btn-soft" style="flex:1;padding:10px 6px;font-size:12px" id="histTodayBtn">Today</button>
+          <button class="btn btn-soft" style="flex:1;padding:10px 6px;font-size:12px" id="histYestBtn">Yesterday</button>
+        </div>
+      </div>
+
+      <div class="hist-summary-grid">
+        <div class="hist-chip"><small>Tokens</small><strong id="hStatTokens">0</strong></div>
+        <div class="hist-chip"><small>Revenue</small><strong id="hStatRev">₹0</strong></div>
+        <div class="hist-chip"><small>Total Items</small><strong id="hStatItems">0</strong></div>
+      </div>
+
+      <div style="font-size:12px;font-weight:700;color:var(--muted);margin-bottom:6px">Item-wise Summary (Paid / Serving / Done):</div>
+      <div class="item-summary-list" id="histItemSummary"></div>
+
+      <div class="tok-list" id="historyList"></div>
+    </div>
+  </div>
+
+  <!-- TAB 6: SETTINGS (Includes Banner Photo Upload, Preview & Remove) -->
+  <div id="tab-settings" class="hidden">
+    <div class="card">
+      <h2>Shop Settings</h2>
+      <label>Shop Name<input id="setShopName" placeholder="e.g. Ram Tiffins / Siva Clinic"></label>
+      <label>Mode
+        <select id="setMode">
+          <option value="food">🍽️ Tiffin / Food Counter</option>
+          <option value="clinic">🏥 Hospital / Doctor Clinic</option>
+          <option value="salon">✂️ Salon & Spa</option>
+        </select>
+      </label>
+      <div class="grid-2">
+        <label>Min Wait Time (mins)<input id="setWaitMins" type="number" value="15"></label>
+        <label>Clinic Token Fee (₹)<input id="setTokenFee" type="number" value="200"></label>
+      </div>
+      <label>Tagline<input id="setTagline" placeholder="Scan chesi Token teeskondi"></label>
+
+      <label>Shop Banner Photo (Hero Banner on Customer Page)
+        <input id="setBannerInput" type="file" accept="image/*">
+      </label>
+      <div class="banner-preview-box hidden" id="bannerPreviewBox">
+        <img id="bannerPreviewImg" alt="Banner Preview">
+        <button type="button" class="btn btn-danger" style="margin-top:8px;padding:7px 14px;font-size:12px" id="removeBannerBtn">🗑️ Remove Banner</button>
+      </div>
+
+      <button class="btn btn-accent" style="width:100%;margin-top:6px" id="saveSettingsBtn">💾 Save Settings</button>
+    </div>
+  </div>
+</div>
+
+<!-- Walk-in Receipt Modal -->
+<div class="modal" id="receiptModal">
+  <div class="modal-card" id="printArea">
+    <div style="font-size:12px;font-weight:800;color:var(--muted)" id="rcShopName">SHOP</div>
+    <div style="font-size:11px;color:var(--muted);margin-top:2px" id="rcDate"></div>
+    <div class="receipt-num" id="rcTokenNum">#1</div>
+    <div style="font-weight:800;font-size:15px" id="rcCustName">Walk-in</div>
+    <div id="rcItems" style="font-size:13px;margin:10px 0;text-align:left;border-top:1px dashed var(--line);border-bottom:1px dashed var(--line);padding:8px 0;"></div>
+    <div style="font-weight:800;font-size:16px;margin-bottom:12px" id="rcTotal">Total: ₹0</div>
+    <div class="no-print" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+      <button class="btn btn-accent" onclick="window.print()">🖨️ Print Slip</button>
+      <button class="btn btn-soft" onclick="$('receiptModal').classList.remove('show')">Close</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script>
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyAGZqCB8XebhLVB4tFA53H1iFsRmkgbpNg",
+  authDomain: "token-system-pro-f02bd.firebaseapp.com",
+  databaseURL: "https://token-system-pro-f02bd-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "token-system-pro-f02bd",
+  storageBucket: "token-system-pro-f02bd.firebasestorage.app",
+  messagingSenderId: "111566621019",
+  appId: "1:111566621019:web:df8a37a698734daf71327e",
+  measurementId: "G-VDHRL17313"
+};
+const SHOP_ID = (new URLSearchParams(location.search).get('shop') || 'demo_shop').trim();
+const fmtDate = d => {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+};
+const TODAY = fmtDate(new Date());
+const YESTERDAY = (() => { const d = new Date(); d.setDate(d.getDate() - 1); return fmtDate(d); })();
+const $ = id => document.getElementById(id);
+const toast = m => { const t = $('toast'); t.textContent = m; t.classList.add('show'); clearTimeout(window._tt); window._tt = setTimeout(() => t.classList.remove('show'), 2600); };
+
+// Image compression helper (keeps Firebase Free Tier fast & light)
+function compressImage(file, maxW = 900, quality = 0.72) {
+  return new Promise(resolve => {
+    const reader = new FileReader();
+    reader.onload = e => {
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, maxW / img.width);
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/jpeg', quality));
+      };
+      img.onerror = () => resolve(e.target.result);
+      img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+// Smart Auto-Name & Auto-Mode from SHOP_ID (No hardcoded Sri Tiffin Center!)
+function autoNameFromId(id) {
+  return id.replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim()
+    .split(' ').map(w => w ? w[0].toUpperCase() + w.slice(1).toLowerCase() : '').join(' ') || 'My Shop';
+}
+function autoModeFromId(id) {
+  const s = id.toLowerCase();
+  if (/clinic|hospital|doctor|dr\b|dental|med|health|pharma|nursing|lab|diag|eye|ortho|skin|care|physio/.test(s)) return 'clinic';
+  if (/salon|saloon|spa|parlour|parlor|barber|hair|beauty|groom|cut|makeover|unisex|men|ladies|studio/.test(s)) return 'salon';
+  return 'food';
+}
+
+const AUTO_NAME = autoNameFromId(SHOP_ID);
+const AUTO_MODE = autoModeFromId(SHOP_ID);
+
+firebase.initializeApp(FIREBASE_CONFIG);
+const fbDb = firebase.database();
+
+const MODE_LABELS = { food: '🍽️ Tiffin / Food', clinic: '🏥 Clinic', salon: '✂️ Salon & Spa' };
+let shopData = { name: AUTO_NAME, mode: AUTO_MODE, banner: '', minWaitMins: 15, tokenFee: 200, currentToken: 0, lastToken: 0, items: {}, tokens: {}, history: {} };
+let wiCart = {};
+let selectedHistDate = TODAY;
+
+document.body.setAttribute('data-mode', AUTO_MODE);
+$('adminShopTitle').textContent = `${AUTO_NAME} — Admin`;
+$('adminModePill').textContent = MODE_LABELS[AUTO_MODE] || MODE_LABELS.food;
+
+$('histDatePicker').value = TODAY;
+$('histDatePicker').onchange = () => { selectedHistDate = $('histDatePicker').value || TODAY; renderHistorySection(); };
+$('histTodayBtn').onclick = () => { selectedHistDate = TODAY; $('histDatePicker').value = TODAY; renderHistorySection(); };
+$('histYestBtn').onclick = () => { selectedHistDate = YESTERDAY; $('histDatePicker').value = YESTERDAY; renderHistorySection(); };
+
+function switchTab(tab) {
+  document.querySelectorAll('.nav-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+  ['queue','walkin','menu','qr','history','settings'].forEach(t => $('tab-' + t).classList.toggle('hidden', t !== tab));
+}
+document.querySelectorAll('.nav-tab').forEach(b => b.onclick = () => switchTab(b.dataset.tab));
+
+function setLinks() {
+  const base = location.href.split('?')[0].replace(/admin\.html$/i, '');
+  const custUrl = `${base}customer.html?shop=${encodeURIComponent(SHOP_ID)}`;
+  const tvUrl = `${base}tv.html?shop=${encodeURIComponent(SHOP_ID)}`;
+  $('openCustomerLink').href = custUrl;
+  $('custUrlText').textContent = custUrl;
+  $('tvUrlText').textContent = tvUrl;
+  $('qrImg').src = `https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=${encodeURIComponent(custUrl)}`;
+  $('copyCustUrlBtn').onclick = () => { navigator.clipboard?.writeText(custUrl); toast('Customer link copied!'); };
+  $('copyTvUrlBtn').onclick = () => { navigator.clipboard?.writeText(tvUrl); toast('TV link copied!'); };
+}
+setLinks();
+
+function updateBannerPreview() {
+  const b = shopData.banner || '';
+  $('bannerPreviewBox').classList.toggle('hidden', !b);
+  if (b) $('bannerPreviewImg').src = b;
+}
+
+$('setBannerInput').onchange = async e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  toast('Banner upload avuthundi...');
+  const compressed = await compressImage(file, 1000, 0.72);
+  await fbDb.ref(`shops/${SHOP_ID}/banner`).set(compressed);
+  e.target.value = '';
+  toast('Banner photo updated! Customer page lo kanipisthundi.');
+};
+
+$('removeBannerBtn').onclick = async () => {
+  if (!confirm('Banner photo remove cheyala?')) return;
+  await fbDb.ref(`shops/${SHOP_ID}/banner`).set('');
+  toast('Banner removed.');
+};
+
+function renderAdmin() {
+  const mode = shopData.mode || AUTO_MODE;
+  document.body.setAttribute('data-mode', mode);
+  $('adminShopTitle').textContent = `${shopData.name || AUTO_NAME} — Admin`;
+  $('adminModePill').textContent = MODE_LABELS[mode] || MODE_LABELS.food;
+
+  if (document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'SELECT') {
+    $('setShopName').value = shopData.name || AUTO_NAME;
+    $('setMode').value = mode;
+    $('setWaitMins').value = shopData.minWaitMins || 15;
+    $('setTokenFee').value = shopData.tokenFee ?? 200;
+    $('setTagline').value = shopData.tagline || '';
+  }
+
+  updateBannerPreview();
+
+  const todayArr = Object.values(shopData.history?.[TODAY] || {}).filter(Boolean);
+  const revenue = todayArr.filter(t => ['paid','serving','done'].includes(t.status)).reduce((s, t) => s + Number(t.total || 0), 0);
+  $('statServing').textContent = '#' + (shopData.currentToken || 0);
+  $('statTotal').textContent = todayArr.length;
+  $('statRevenue').textContent = '₹' + revenue;
+
+  renderActiveTokens();
+  renderMenuItems();
+  renderWalkinItems();
+  renderHistorySection();
+}
+
+function renderActiveTokens() {
+  const tokens = Object.values(shopData.tokens || {}).filter(Boolean).sort((a,b) => a.num - b.num);
+  const active = tokens.filter(t => !['done','skipped','expired'].includes(t.status));
+  const box = $('activeTokensList');
+  if (!active.length) {
+    box.innerHTML = `<div style="color:var(--muted);font-size:13px;padding:8px 0;">Inka active tokens levu.</div>`;
+    return;
+  }
+  box.innerHTML = active.map(t => {
+    const itemsTxt = (t.cart || []).map(i => `${i.qty}× ${i.name}`).join(', ');
+    return `<div class="tok-card ${t.status === 'serving' ? 'serving' : ''}">
+      <div class="tok-head">
+        <span class="tok-num">#${t.num}</span>
+        <span class="tok-status ${t.status}">${t.status}</span>
+      </div>
+      <div class="tok-meta"><b>${t.name || 'Customer'}</b> ${t.phone ? '· ' + t.phone : ''} ${itemsTxt ? '<br>' + itemsTxt : ''}<br>Total: <b>₹${t.total || 0}</b></div>
+      <div class="tok-btns">
+        ${t.status === 'unpaid' ? `<button class="btn btn-ok" onclick="updateTokenStatus(${t.num}, 'paid')">💳 Mark Paid</button>` : ''}
+        ${t.status !== 'serving' ? `<button class="btn btn-accent" onclick="serveToken(${t.num})">📢 Call / Serve</button>` : ''}
+        <button class="btn btn-ok" onclick="updateTokenStatus(${t.num}, 'done')">✅ Done</button>
+        <button class="btn btn-warn" onclick="updateTokenStatus(${t.num}, 'skipped')">Skip</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+window.updateTokenStatus = async (num, status) => {
+  await fbDb.ref(`shops/${SHOP_ID}/tokens/${num}/status`).set(status);
+  await fbDb.ref(`shops/${SHOP_ID}/history/${TODAY}/${num}/status`).set(status);
+  toast(`Token #${num} → ${status}`);
+};
+
+window.serveToken = async num => {
+  const tokens = shopData.tokens || {};
+  for (const t of Object.values(tokens)) {
+    if (t && t.status === 'serving' && t.num !== num) {
+      await fbDb.ref(`shops/${SHOP_ID}/tokens/${t.num}/status`).set('done');
+      await fbDb.ref(`shops/${SHOP_ID}/history/${TODAY}/${t.num}/status`).set('done');
+    }
+  }
+  await fbDb.ref(`shops/${SHOP_ID}/currentToken`).set(num);
+  await fbDb.ref(`shops/${SHOP_ID}/tokens/${num}/status`).set('serving');
+  await fbDb.ref(`shops/${SHOP_ID}/history/${TODAY}/${num}/status`).set('serving');
+  toast(`Now Serving #${num} 🔔`);
+};
+
+$('callNextBtn').onclick = async () => {
+  const tokens = Object.values(shopData.tokens || {}).filter(Boolean).sort((a,b) => a.num - b.num);
+  const next = tokens.find(t => ['paid','waiting'].includes(t.status)) || tokens.find(t => t.status === 'unpaid');
+  if (!next) return toast('Queue lo next token ledu!');
+  await serveToken(next.num);
+};
+
+$('skipBtn').onclick = async () => {
+  const cur = Number(shopData.currentToken || 0);
+  if (!cur) return toast('Serving token ledu');
+  await updateTokenStatus(cur, 'skipped');
+};
+
+$('resetDayBtn').onclick = async () => {
+  if (!confirm('Ippati active tokens & counter reset cheyala?')) return;
+  await fbDb.ref(`shops/${SHOP_ID}/currentToken`).set(0);
+  await fbDb.ref(`shops/${SHOP_ID}/lastToken`).set(0);
+  await fbDb.ref(`shops/${SHOP_ID}/tokens`).set(null);
+  toast('Day reset ayyindi!');
+};
+
+// Menu & Stock (with auto-compressed photo upload)
+$('addItemBtn').onclick = async () => {
+  const name = $('newItemName').value.trim();
+  const price = Number($('newItemPrice').value || 0);
+  if (!name || price <= 0) return toast('Item peru & price enter cheyandi');
+  const file = $('newItemImg').files[0];
+  let imgData = '';
+  if (file) {
+    imgData = await compressImage(file, 400, 0.72);
+  }
+  const id = 'item_' + Date.now();
+  await fbDb.ref(`shops/${SHOP_ID}/items/${id}`).set({ name, price, img: imgData, inStock: true });
+  $('newItemName').value = ''; $('newItemPrice').value = ''; $('newItemImg').value = '';
+  toast(`${name} added!`);
+};
+
+function renderMenuItems() {
+  const items = Object.entries(shopData.items || {});
+  const box = $('menuItemsList');
+  if (!items.length) { box.innerHTML = `<div style="color:var(--muted);font-size:13px;">Items emi levu.</div>`; return; }
+  const fallbackEmoji = shopData.mode === 'salon' ? '✂️' : (shopData.mode === 'clinic' ? '🏥' : '🍽️');
+  box.innerHTML = items.map(([id, it]) => {
+    const inStock = it.inStock !== false;
+    return `<div class="menu-row">
+      ${it.img ? `<img class="menu-thumb" src="${it.img}">` : `<div class="menu-thumb">${fallbackEmoji}</div>`}
+      <div class="menu-info"><b>${it.name}</b><span>₹${it.price}</span></div>
+      <button class="btn ${inStock ? 'btn-ok' : 'btn-danger'}" style="padding:7px 10px;font-size:11.5px" onclick="toggleStock('${id}', ${!inStock})">${inStock ? 'In Stock' : 'Sold Out'}</button>
+      <button class="btn btn-soft" style="padding:7px 9px;font-size:11.5px" onclick="deleteItem('${id}')">🗑️</button>
+    </div>`;
+  }).join('');
+}
+window.toggleStock = (id, val) => fbDb.ref(`shops/${SHOP_ID}/items/${id}/inStock`).set(val);
+window.deleteItem = id => { if (confirm('Ee item delete cheyala?')) fbDb.ref(`shops/${SHOP_ID}/items/${id}`).set(null); };
+
+// Walk-in Token Logic
+function renderWalkinItems() {
+  const isClinic = shopData.mode === 'clinic';
+  $('wiItemsWrap').classList.toggle('hidden', isClinic);
+  $('wiClinicFee').classList.toggle('hidden', !isClinic);
+  const cFee = Number(shopData.tokenFee ?? 200);
+  $('wiClinicFeeAmt').textContent = '₹' + cFee;
+
+  if (isClinic) { $('wiTotal').textContent = cFee; return; }
+  const items = Object.entries(shopData.items || {}).filter(([, it]) => it.inStock !== false);
+  const box = $('wiItemsList');
+  if (!items.length) {
+    box.innerHTML = `<div style="color:var(--muted);font-size:13px;padding:6px 0;">Menu & Stock tab lo items add cheyandi.</div>`;
+    $('wiTotal').textContent = '0'; return;
+  }
+  let total = 0;
+  box.innerHTML = items.map(([id, it]) => {
+    const q = wiCart[id] || 0;
+    total += q * Number(it.price || 0);
+    return `<div class="walkin-item">
+      <div><b>${it.name}</b> <span style="color:var(--accent);font-weight:700">₹${it.price}</span></div>
+      <div class="qty-ctl">
+        <button class="qty-btn" onclick="updWiCart('${id}', -1)">−</button>
+        <b style="min-width:18px;text-align:center">${q}</b>
+        <button class="qty-btn" onclick="updWiCart('${id}', 1)">+</button>
+      </div>
+    </div>`;
+  }).join('');
+  $('wiTotal').textContent = total;
+}
+window.updWiCart = (id, delta) => {
+  const next = Math.max(0, (wiCart[id] || 0) + delta);
+  if (next === 0) delete wiCart[id]; else wiCart[id] = next;
+  renderWalkinItems();
+};
+
+async function createWalkinToken(status) {
+  const isClinic = shopData.mode === 'clinic';
+  const name = $('wiName').value.trim() || 'Walk-in Customer';
+  const phone = $('wiPhone').value.replace(/\D/g, '');
+  let cartArr = [], total = 0;
+  if (isClinic) {
+    total = Number(shopData.tokenFee ?? 200);
+  } else {
+    const entries = Object.entries(wiCart).filter(([, q]) => q > 0);
+    if (!entries.length) return toast('Kaneesam 1 item select cheyandi!');
+    cartArr = entries.map(([id, qty]) => {
+      const it = shopData.items[id] || {};
+      return { id, name: it.name || 'Item', price: Number(it.price || 0), qty };
+    });
+    total = cartArr.reduce((s, i) => s + i.price * i.qty, 0);
+  }
+  const now = Date.now();
+  const targetTime = now + Math.max(1, Number(shopData.minWaitMins || 15)) * 60000;
+  const res = await fbDb.ref(`shops/${SHOP_ID}/lastToken`).transaction(curr => (curr || 0) + 1);
+  const num = res.snapshot.val();
+  const record = { num, name, phone, cart: cartArr, total, status, time: now, targetTime, walkin: true };
+  await fbDb.ref(`shops/${SHOP_ID}/tokens/${num}`).set(record);
+  await fbDb.ref(`shops/${SHOP_ID}/history/${TODAY}/${num}`).set(record);
+
+  $('rcShopName').textContent = shopData.name || AUTO_NAME;
+  $('rcDate').textContent = new Date().toLocaleString('en-IN');
+  $('rcTokenNum').textContent = '#' + num;
+  $('rcCustName').textContent = `${name} (${status.toUpperCase()})`;
+  $('rcItems').innerHTML = cartArr.length
+    ? cartArr.map(i => `<div style="display:flex;justify-content:space-between;margin:3px 0"><span>${i.qty}× ${i.name}</span><b>₹${i.price*i.qty}</b></div>`).join('')
+    : `<div>Consultation / Token Fee</div>`;
+  $('rcTotal').textContent = `Total: ₹${total}`;
+  $('receiptModal').classList.add('show');
+
+  wiCart = {}; $('wiName').value = ''; $('wiPhone').value = '';
+  renderWalkinItems();
+  toast(`Walk-in Token #${num} created!`);
+}
+$('wiCreatePaidBtn').onclick = () => createWalkinToken('paid');
+$('wiCreateUnpaidBtn').onclick = () => createWalkinToken('unpaid');
+
+// History, Item-wise Summary & CSV Export (WITH SUMMARY TOTALS)
+function renderHistorySection() {
+  const arr = Object.values(shopData.history?.[selectedHistDate] || {}).filter(Boolean).sort((a, b) => b.num - a.num);
+  const paidArr = arr.filter(t => ['paid', 'serving', 'done'].includes(t.status));
+  const rev = paidArr.reduce((s, t) => s + Number(t.total || 0), 0);
+
+  const itemCounts = {};
+  let totalItemQty = 0;
+  paidArr.forEach(t => {
+    (t.cart || []).forEach(c => {
+      const q = Number(c.qty || 1);
+      itemCounts[c.name] = (itemCounts[c.name] || 0) + q;
+      totalItemQty += q;
+    });
+  });
+
+  $('hStatTokens').textContent = arr.length;
+  $('hStatRev').textContent = '₹' + rev;
+  $('hStatItems').textContent = totalItemQty;
+
+  const summaryBox = $('histItemSummary');
+  const entries = Object.entries(itemCounts);
+  summaryBox.innerHTML = entries.length
+    ? entries.map(([name, qty]) => `<span class="item-pill">${name}: <b>${qty}</b></span>`).join('')
+    : `<span style="font-size:12px;color:var(--muted)">Ee roju paid item orders levu.</span>`;
+
+  const box = $('historyList');
+  if (!arr.length) {
+    box.innerHTML = `<div style="color:var(--muted);font-size:13px;padding:8px 0;">${selectedHistDate} naadu history emi ledu.</div>`;
+    return;
+  }
+  box.innerHTML = arr.map(t => {
+    const itemsTxt = (t.cart || []).map(i => `${i.qty}× ${i.name}`).join(', ');
+    const timeStr = t.time ? new Date(t.time).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : '';
+    return `<div class="tok-card">
+      <div class="tok-head"><span class="tok-num">#${t.num}</span><span class="tok-status ${t.status}">${t.status}</span></div>
+      <div class="tok-meta"><b>${t.name || 'Customer'}</b> ${t.phone ? '· ' + t.phone : ''} ${timeStr ? '· ' + timeStr : ''} ${t.walkin ? '· 🚶 Walk-in' : ''}${itemsTxt ? '<br>' + itemsTxt : ''}<br>Total: <b>₹${t.total || 0}</b></div>
+    </div>`;
+  }).join('');
+}
+
+$('exportCsvBtn').onclick = () => {
+  const arr = Object.values(shopData.history?.[selectedHistDate] || {}).filter(Boolean).sort((a, b) => a.num - b.num);
+  if (!arr.length) return toast(`${selectedHistDate} naadu export cheyadaniki data ledu`);
+
+  const paidArr = arr.filter(t => ['paid', 'serving', 'done'].includes(t.status));
+  const unpaidArr = arr.filter(t => t.status === 'unpaid');
+  const skippedArr = arr.filter(t => ['skipped', 'expired'].includes(t.status));
+  const grandRevenue = paidArr.reduce((s, t) => s + Number(t.total || 0), 0);
+
+  const itemCounts = {};
+  let totalItemQty = 0;
+  paidArr.forEach(t => {
+    (t.cart || []).forEach(c => {
+      const q = Number(c.qty || 1);
+      itemCounts[c.name] = (itemCounts[c.name] || 0) + q;
+      totalItemQty += q;
+    });
+  });
+
+  const rows = [['Token', 'Time', 'Name', 'Phone', 'Type', 'Status', 'Items', 'Total (INR)']];
+  arr.forEach(t => {
+    const timeStr = t.time ? new Date(t.time).toLocaleTimeString('en-IN') : '';
+    const itemsTxt = (t.cart || []).map(i => `${i.qty}x ${i.name}`).join(' | ');
+    rows.push([
+      t.num, timeStr, t.name || 'Customer', t.phone || '',
+      t.walkin ? 'Walk-in' : 'Online', t.status || '', itemsTxt, Number(t.total || 0)
+    ]);
+  });
+
+  rows.push(['', '', '', '', '', '', '', '']);
+  rows.push(['SUMMARY', 'Date', selectedHistDate, '', '', '', '', '']);
+  rows.push(['Total Tokens', arr.length, '', '', '', '', '', '']);
+  rows.push(['Paid / Serving / Done Tokens', paidArr.length, '', '', '', '', '', '']);
+  rows.push(['Unpaid Tokens', unpaidArr.length, '', '', '', '', '', '']);
+  rows.push(['Skipped / Expired Tokens', skippedArr.length, '', '', '', '', '', '']);
+  rows.push(['Total Paid Items Qty', totalItemQty, '', '', '', '', '', '']);
+  rows.push(['GRAND TOTAL REVENUE (INR)', '', '', '', '', '', '', grandRevenue]);
+
+  const itemEntries = Object.entries(itemCounts);
+  if (itemEntries.length) {
+    rows.push(['', '', '', '', '', '', '', '']);
+    rows.push(['ITEM-WISE SUMMARY (PAID)', 'Quantity', '', '', '', '', '', '']);
+    itemEntries.forEach(([name, qty]) => {
+      rows.push([name, qty, '', '', '', '', '', '']);
+    });
+  }
+
+  const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `${SHOP_ID}_${selectedHistDate}_report.csv`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  toast('CSV with totals downloaded!');
+};
+
+$('saveSettingsBtn').onclick = async () => {
+  await fbDb.ref(`shops/${SHOP_ID}`).update({
+    name: $('setShopName').value.trim() || AUTO_NAME,
+    mode: $('setMode').value,
+    minWaitMins: Number($('setWaitMins').value || 15),
+    tokenFee: Number($('setTokenFee').value || 200),
+    tagline: $('setTagline').value.trim() || 'Scan chesi Token teeskondi',
+    setupDone: true
+  });
+  toast('Settings saved!');
+};
+
+fbDb.ref(`shops/${SHOP_ID}`).on('value', s => {
+  if (s.val()) shopData = { ...shopData, ...s.val() };
+  renderAdmin();
+});
+</script>
+</body>
+</html>
