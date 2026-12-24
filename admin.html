@@ -108,9 +108,39 @@ input:focus, select:focus { border-color: var(--accent); background: #fff; }
   #printArea { position: fixed; left: 0; top: 0; width: 100%; text-align: center; padding: 16px; }
   .no-print { display: none !important; }
 }
+
+/* Admin PIN Lock Overlay */
+.pin-overlay {
+  position: fixed; inset: 0; background: #0f172a; z-index: 2000;
+  display: flex; align-items: center; justify-content: center; padding: 20px;
+}
+.pin-card {
+  background: #fff; border-radius: 22px; padding: 26px 22px; max-width: 340px; width: 100%;
+  text-align: center; box-shadow: 0 24px 60px rgba(0,0,0,0.4);
+}
+.pin-card h2 { margin: 0 0 6px; font-size: 20px; font-weight: 800; color: #0f172a; }
+.pin-card p { margin: 0 0 16px; font-size: 13px; color: #64748b; }
+.pin-input {
+  width: 100%; text-align: center; font-size: 26px; font-weight: 800; letter-spacing: 8px;
+  padding: 12px; border: 2px solid #e2e8f0; border-radius: 14px; outline: none; margin-bottom: 12px;
+}
+.pin-input:focus { border-color: var(--accent); }
+.pin-err { color: #ef4444; font-size: 12.5px; font-weight: 700; min-height: 18px; margin-bottom: 8px; }
 </style>
 </head>
 <body data-mode="food">
+<!-- Admin PIN Lock Screen -->
+<div class="pin-overlay" id="pinOverlay">
+  <div class="pin-card">
+    <div style="font-size:34px;margin-bottom:6px">🔒</div>
+    <h2 id="pinShopTitle">Admin Lock</h2>
+    <p>Admin PIN enter cheyandi<br><span style="font-size:11px;color:#94a3b8">(Default PIN: <b>24071997</b>)</span></p>
+    <input type="password" inputmode="numeric" maxlength="8" class="pin-input" id="pinInput" placeholder="••••••••">
+    <div class="pin-err" id="pinErr"></div>
+    <button class="btn btn-accent" style="width:100%" id="pinUnlockBtn">🔓 Unlock Admin</button>
+  </div>
+</div>
+
 <div class="container">
   <div class="topbar">
     <div>
@@ -120,7 +150,10 @@ input:focus, select:focus { border-color: var(--accent); background: #fff; }
         <span class="pill" id="adminSyncPill">Firebase Live</span>
       </div>
     </div>
-    <a class="btn-top" id="openCustomerLink" target="_blank">↗ Customer</a>
+    <div style="display:flex;gap:6px;align-items:center">
+      <button class="btn-top" id="lockAdminBtn" title="Lock Admin">🔒</button>
+      <a class="btn-top" id="openCustomerLink" target="_blank">↗ Customer</a>
+    </div>
   </div>
 
   <div class="nav-tabs">
@@ -263,6 +296,9 @@ input:focus, select:focus { border-color: var(--accent); background: #fff; }
         <button type="button" class="btn btn-danger" style="margin-top:8px;padding:7px 14px;font-size:12px" id="removeBannerBtn">🗑️ Remove Banner</button>
       </div>
 
+      <label>Admin PIN (4–8 digits, Default: 24071997)
+        <input id="setAdminPin" type="password" inputmode="numeric" maxlength="8" placeholder="Change PIN (leave blank to keep current)">
+      </label>
       <button class="btn btn-accent" style="width:100%;margin-top:6px" id="saveSettingsBtn">💾 Save Settings</button>
     </div>
   </div>
@@ -383,6 +419,48 @@ function setLinks() {
   $('copyTvUrlBtn').onclick = () => { navigator.clipboard?.writeText(tvUrl); toast('TV link copied!'); };
 }
 setLinks();
+
+// Admin PIN Security Logic
+const PIN_SESSION_KEY = `admin_unlocked_${SHOP_ID}`;
+let adminPinLoaded = false;
+
+function getRequiredPin() {
+  return String(shopData.adminPin || '24071997').trim();
+}
+
+function checkPinLock() {
+  $('pinShopTitle').textContent = `${shopData.name || AUTO_NAME} — Lock`;
+  const unlocked = sessionStorage.getItem(PIN_SESSION_KEY) === '1';
+  $('pinOverlay').classList.toggle('hidden', unlocked);
+}
+
+function tryUnlock() {
+  const entered = ($('pinInput').value || '').trim();
+  const req = getRequiredPin();
+  if (entered === req) {
+    sessionStorage.setItem(PIN_SESSION_KEY, '1');
+    $('pinErr').textContent = '';
+    $('pinInput').value = '';
+    $('pinOverlay').classList.add('hidden');
+    toast('Admin unlocked!');
+  } else {
+    $('pinErr').textContent = 'Wrong PIN! Malli try cheyandi.';
+    $('pinInput').value = '';
+    $('pinInput').focus();
+  }
+}
+
+$('pinUnlockBtn').onclick = tryUnlock;
+$('pinInput').onkeydown = e => { if (e.key === 'Enter') tryUnlock(); };
+$('lockAdminBtn').onclick = () => {
+  sessionStorage.removeItem(PIN_SESSION_KEY);
+  $('pinOverlay').classList.remove('hidden');
+  $('pinInput').focus();
+  toast('Admin locked.');
+};
+
+checkPinLock();
+
 
 function updateBannerPreview() {
   const b = shopData.banner || '';
@@ -712,19 +790,27 @@ $('exportCsvBtn').onclick = () => {
 };
 
 $('saveSettingsBtn').onclick = async () => {
-  await fbDb.ref(`shops/${SHOP_ID}`).update({
+  const payload = {
     name: $('setShopName').value.trim() || AUTO_NAME,
     mode: $('setMode').value,
     minWaitMins: Number($('setWaitMins').value || 15),
     tokenFee: Number($('setTokenFee').value || 200),
     tagline: $('setTagline').value.trim() || 'Scan chesi Token teeskondi',
     setupDone: true
-  });
-  toast('Settings saved!');
+  };
+  const newPin = ($('setAdminPin').value || '').trim();
+  if (newPin) {
+    if (newPin.length < 4) return toast('PIN kaneesam 4 digits undali!');
+    payload.adminPin = newPin;
+    $('setAdminPin').value = '';
+  }
+  await fbDb.ref(`shops/${SHOP_ID}`).update(payload);
+  toast(newPin ? 'Settings & New PIN saved!' : 'Settings saved!');
 };
 
 fbDb.ref(`shops/${SHOP_ID}`).on('value', s => {
   if (s.val()) shopData = { ...shopData, ...s.val() };
+  checkPinLock();
   renderAdmin();
 });
 </script>
